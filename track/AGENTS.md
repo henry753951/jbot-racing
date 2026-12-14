@@ -16,7 +16,7 @@ step (see "Known limits").
 | Module                         | What                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------ |
 | `src/jbot_track/ground.py`     | Camera-to-ground geometry: `CAMERA_MATRIX`, `PITCH_DEG`, `HEIGHT`, `ground_to_image`, `image_to_ground`, `BirdsEye` (homography, warp, ground to pixels) |
-| `src/jbot_track/perception.py` | `green_mask`, `dash_mask`, `ArcVoter` and its `Vote`, `draw_vote` (debug overlay), `CURVATURES`, `VIEW` |
+| `src/jbot_track/perception.py` | `ground_view`, `green_mask`, `dash_mask`, `ArcVoter` and its `Vote`, `draw_vote` (debug overlay), `CURVATURES`, `VIEW` |
 | `src/jbot_track/control.py`    | `Gains`, `DEADBAND`, `compensate`, `base_minus_law` (law 0), `kinematic_law` (law 1), `command_for` |
 | `src/jbot_track/pilot.py`      | `Pilot` (frame pump, the loop, loss detection, undo, snapshots), `Run`, `Step`, `Summary`, `PilotError`, the `Racer` protocol |
 | `src/jbot_track/tune.py`       | `tune` (coordinate search), `cost`, `neighbours`, `Trial`, `TUNABLE`      |
@@ -37,7 +37,7 @@ racer's duty, [-1, 1].
 | A `--racer` value to a URL                     | `jbot_station.cli.racer_url`                                     |
 | Where a ground point appears, or the reverse   | `ground_to_image(x, z)`, `image_to_ground(u, v)`                 |
 | A top-down view of the ground                  | `VIEW.warp(image)` (or your own `BirdsEye`); `nearest=True` for masks |
-| Green edge bands, centre-line dashes           | `green_mask(bgr)`, `dash_mask(bgr)`                              |
+| Green edge bands, centre-line dashes           | `view = ground_view(bgr)`, then `green_mask(view)`, `dash_mask(view)`; both are computed on the 240x180 ground view, about 4x cheaper than on the picture |
 | The road's direction in one frame              | `ArcVoter(length, unknown).vote(bgr, previous, smooth)` gives a `Vote` |
 | See what the voter saw                         | `draw_vote(bgr, voter, vote)`, or `jbot-track follow --snaps DIR` |
 | Wheel duty from a curvature                    | `command_for(gains, curvature, previous, elapsed)`; `compensate(c)` for the deadband |

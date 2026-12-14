@@ -16,6 +16,7 @@ def summary(rms_lateral: float, losses: int, jitter: float) -> Summary:
         rms_lateral=rms_lateral,
         jitter=jitter,
         mean_drive=0.2,
+        crossings=[],
     )
 
 

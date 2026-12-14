@@ -43,7 +43,7 @@ async def _follow(url: str, args: argparse.Namespace) -> None:
     if args.snaps is not None:
         args.snaps.mkdir(parents=True, exist_ok=True)
     async with _piloting(url, args.record, args.snaps) as pilot:
-        run = await pilot.run(gains, args.seconds, undo=not args.no_undo)
+        run = await pilot.run(gains, args.seconds, undo=not args.no_undo, laps=args.laps)
     print(json.dumps({"gains": asdict(gains), **asdict(run.summary())}))
     if args.log is not None:
         args.log.write_text(json.dumps([asdict(step) for step in run.steps]))
@@ -135,6 +135,9 @@ def _parser() -> argparse.ArgumentParser:
 
     follow = commands.add_parser("follow", parents=[common], help="follow the road, then stop")
     follow.add_argument("--no-undo", action="store_true", help="end the run at the first loss")
+    follow.add_argument(
+        "--laps", type=int, help="stop after crossing the start line this many times"
+    )
     follow.add_argument("--snaps", type=Path, metavar="DIR", help="save every 15th frame's vote")
     follow.add_argument("--log", type=Path, metavar="FILE", help="write every step as JSON")
 

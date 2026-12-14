@@ -36,6 +36,16 @@ _MIN_DASH_PIXELS: Final = 30
 # Where the lateral offset is read: the stretch of ground just ahead of the robot.
 _NEAR: Final = (0.35, 0.9)
 _MIN_NEAR_DASH_PIXELS: Final = 15
+# Bird's-eye pixels of a dash: about 20 x 6 near, blurred smaller far off; a checker square is
+# about 20 x 20 and not elongated.
+_DASH_AREA: Final = (25, 400)
+_DASH_ELONGATION: Final = 1.8
+_DASH_MIN_WIDTH: Final = 3.0
+# The start line: dark covers this share of the road just ahead (a dash about 0.05, the
+# checker squares about 0.45; the floor beyond the poster, nearly all of it).
+_LINE_DARK: Final = (0.25, 0.7)
+_LINE_Z: Final = (0.35, 1.1)
+_LINE_X: Final = (-0.5, 0.5)
 
 
 def green_mask(bgr: MatLike) -> MatLike:
@@ -45,30 +55,45 @@ def green_mask(bgr: MatLike) -> MatLike:
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 
-def dash_mask(bgr: MatLike) -> MatLike:
-    """255 on the centre-line dashes, else 0: dark blobs that are solid and elongated, which
-    leaves out the ArUco markers (they have holes). Checker squares of the start line pass
-    when perspective flattens them, unless they touch each other; far dashes that perspective
-    shortens below 1.5 times their width are lost."""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    dark = cv2.inRange(hsv, (0, 0, 0), (180, 90, 85))
+def ground_view(bgr: MatLike) -> MatLike:
+    """`bgr`, a corrected camera picture, seen from above as `VIEW`; ground the camera does not
+    see is white, so it reads as neither green nor dark."""
+    return cv2.warpPerspective(
+        bgr, VIEW.homography, VIEW.size, flags=cv2.INTER_LINEAR, borderValue=(255, 255, 255)
+    )
+
+
+def dash_mask(view: MatLike) -> MatLike:
+    """255 on the centre-line dashes of `view`, a `ground_view`, else 0: dark blobs that are
+    solid and elongated on the ground, as a dash is (about 0.35 x 0.1 marker sides). That
+    leaves out the ArUco markers (they have holes) and the start line's checker squares
+    (square, or a solid block when they touch)."""
+    return _dashes_in(dark_mask(view))
+
+
+def dark_mask(view: MatLike) -> MatLike:
+    """255 where `view` is dark enough to be a dash, a checker square or a marker, else 0."""
+    return cv2.inRange(cv2.cvtColor(view, cv2.COLOR_BGR2HSV), (0, 0, 0), (180, 90, 85))
+
+
+def _dashes_in(dark: MatLike) -> MatLike:
     count, labels, stats, _ = cv2.connectedComponentsWithStats(dark)
     keep = np.zeros(count, bool)
     for label in range(1, count):
         area = int(stats[label, cv2.CC_STAT_AREA])
-        if not 12 <= area <= 6000:
+        if not _DASH_AREA[0] <= area <= _DASH_AREA[1]:
             continue
         left, top, box_width, box_height = (int(v) for v in stats[label, :4])
         box = labels[top : top + box_height, left : left + box_width] == label
         rows, columns = np.nonzero(box)
-        points = np.column_stack((columns + left, rows + top)).astype(np.float32)
-        (_, centre_y), (width, height), _ = cv2.minAreaRect(points)
-        if min(width, height) < 1:
+        points = np.column_stack((columns, rows)).astype(np.float32)
+        _, (width, height), _ = cv2.minAreaRect(points)
+        # Thinner than a dash, such as a sliver of a checker square at the edge of the view.
+        if min(width, height) < _DASH_MIN_WIDTH:
             continue
         solid = area / (width * height) > 0.6
-        elongated = max(width, height) / min(width, height) >= 1.5
-        # The top rows are the room beyond the poster.
-        keep[label] = solid and elongated and centre_y > 60
+        elongated = max(width, height) / min(width, height) >= _DASH_ELONGATION
+        keep[label] = solid and elongated
     return (keep[np.asarray(labels, np.intp)] * 255).astype(np.uint8)
 
 
@@ -85,6 +110,8 @@ class Vote:
     such as the white island inside a U-turn: the wrong corridor."""
     lateral: float | None
     """Median x of the dashes just ahead, marker sides; None when too few are seen."""
+    start_line: bool
+    """The start line's checker squares cover the road just ahead."""
     scores: NDArray[np.float64]
     """Every candidate's score, in the order of `CURVATURES`."""
 
@@ -129,7 +156,8 @@ class ArcVoter:
         if (width, height) != IMAGE_SIZE:
             raise ValueError(f"picture is {width}x{height}, expected {IMAGE_SIZE}")
         seen = self._seen
-        green = VIEW.warp(green_mask(bgr), nearest=True)
+        view = ground_view(bgr)
+        green = green_mask(view)
         to_green = _distance_to(green)[self.rows, self.columns]
         clearance = np.where(seen, np.minimum(to_green, ROAD_HALF_WIDTH), self.unknown)
         hit: NDArray[np.bool_] = (
@@ -142,7 +170,12 @@ class ArcVoter:
         )
         scores: NDArray[np.float64] = np.sum(clearance * alive, axis=1) / (steps * ROAD_HALF_WIDTH)
 
-        dashes = VIEW.warp(dash_mask(bgr), nearest=True)
+        dark = dark_mask(view)
+        dashes = _dashes_in(dark)
+        line_rows = slice(*(round(VIEW.to_pixels(0.0, z)[1]) for z in reversed(_LINE_Z)))
+        line_columns = slice(*(round(VIEW.to_pixels(x, 0.0)[0]) for x in _LINE_X))
+        line_dark = float(np.mean(dark[line_rows, line_columns] > 0))
+        start_line = _LINE_DARK[0] < line_dark < _LINE_DARK[1]
         near = slice(*(round(VIEW.to_pixels(0.0, z)[1]) for z in reversed(_NEAR)))
         near_columns = np.nonzero(dashes[near] > 0)[1]
         lateral = (
@@ -164,6 +197,7 @@ class ArcVoter:
             quality=float(scores[best]),
             best_dash=float(support[best]),
             lateral=lateral,
+            start_line=start_line,
             scores=scores,
         )
 

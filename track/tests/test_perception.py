@@ -5,13 +5,15 @@ import numpy as np
 import pytest
 from cv2.typing import MatLike
 
-from jbot_track.perception import ArcVoter, dash_mask, draw_vote, green_mask
+from jbot_track.perception import ArcVoter, dash_mask, draw_vote, green_mask, ground_view
 from jbot_track.pilot import LOST_QUALITY, NO_DASH
 
 Frames = Callable[[str], MatLike]
 
-# Where the ArUco marker at the far end of the U-turn lies in island_near.jpg.
-MARKER_ROWS, MARKER_COLUMNS = slice(92, 121), slice(127, 249)
+# Where the ArUco marker beyond the U-turn lies in the ground view of island_deep.jpg.
+MARKER_ROWS, MARKER_COLUMNS = slice(0, 50), slice(0, 61)
+# The first row of checker squares in the ground view of start_line.jpg.
+CHECKER_ROWS = slice(134, 170)
 
 
 @pytest.fixture(scope="module")
@@ -24,11 +26,19 @@ def dark(image: MatLike) -> MatLike:
 
 
 def test_dash_mask_keeps_dashes_and_drops_the_marker(frame: Frames) -> None:
-    image = frame("island_near")
-    dashes = dash_mask(image)
-    assert (dark(image)[MARKER_ROWS, MARKER_COLUMNS] > 0).sum() > 1000
+    view = ground_view(frame("island_deep"))
+    dashes = dash_mask(view)
+    assert (dark(view)[MARKER_ROWS, MARKER_COLUMNS] > 0).sum() > 1000
     assert (dashes[MARKER_ROWS, MARKER_COLUMNS] > 0).sum() == 0
-    assert (dashes > 0).sum() > 1000
+    assert (dashes > 0).sum() > 400
+
+
+def test_dash_mask_drops_the_start_line_checker(frame: Frames) -> None:
+    view = ground_view(frame("start_line"))
+    dashes = dash_mask(view)
+    assert (dark(view)[CHECKER_ROWS] > 0).sum() > 1500
+    assert (dashes[CHECKER_ROWS] > 0).sum() == 0
+    assert (dashes > 0).sum() > 300
 
 
 def test_green_mask_finds_the_edge_bands(frame: Frames) -> None:

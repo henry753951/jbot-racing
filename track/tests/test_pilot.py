@@ -7,6 +7,7 @@ import pytest
 from cv2.typing import MatLike
 
 from jbot_racing_wire import ClientMessage, Drive, Frame, Video
+from jbot_track import pilot as pilot_module
 from jbot_track.control import Gains
 from jbot_track.pilot import FRAME_TIMEOUT_S, LOST_FRAMES, NO_DASH_FRAMES, Pilot, PilotError
 
@@ -111,3 +112,33 @@ async def test_snaps_show_the_vote_beside_the_frame(frame: Frames, tmp_path: Pat
     snap = cv2.imread(str(snaps[0]))
     assert snap is not None
     assert snap.shape == (480, 640 + 640, 3)
+
+
+async def test_it_counts_start_line_crossings_and_stops_after_the_laps(
+    frame: Frames, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pilot_module, "MIN_LAP_S", 0.4)
+    monkeypatch.setattr(pilot_module, "PAST_LINE_S", 0.1)
+    road, line = jpeg(frame("on_road")), jpeg(frame("start_line"))
+    # The line it starts on, then two laps of road, each ending at the line.
+    lap = [road] * 18 + [line] * 3
+    racer = ScriptedRacer([line] * 3 + lap + lap + [road] * 60)
+    async with Pilot(racer) as pilot:
+        run = await pilot.run(Gains(), seconds=5.0, laps=2)
+    assert len(run.crossings) == 2
+    assert 0.4 < run.crossings[0] < run.crossings[1] - 0.4
+    assert run.seconds < run.crossings[1] + 0.5
+    assert run.summary().crossings == run.crossings
+    assert racer.drives[-1] == Drive(0.0, 0.0)
+
+
+async def test_a_tight_turn_keeps_turning_when_the_dashes_leave_the_view(frame: Frames) -> None:
+    hairpin, island = jpeg(frame("hairpin")), jpeg(frame("island_near"))
+    racer = ScriptedRacer([hairpin] * 8 + [island] * (NO_DASH_FRAMES - 2))
+    async with Pilot(racer) as pilot:
+        run = await pilot.run(Gains(), seconds=0.45, undo=False)
+    turning = [step for step in run.steps if step.raw_curvature > 1.0]
+    held = [step for step in run.steps if step.best_dash < 0.03]
+    assert turning
+    assert held
+    assert all(step.curvature == pytest.approx(turning[-1].curvature) for step in held)

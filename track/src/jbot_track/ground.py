@@ -23,11 +23,14 @@ CAMERA_MATRIX: Final = np.array(
     [[317.67, 0.0, 306.75], [0.0, 318.83, 231.21], [0.0, 0.0, 1.0]], np.float64
 )
 
-# From DICT_4X4_50 markers on the poster, solvePnP IPPE_SQUARE at four distances:
-# pitch 34.3-35.6 degrees, height 0.86-0.94. Roll was zero within the measurement.
-PITCH_DEG: Final = 35.0
+# The lab measurement (DICT_4X4_50 markers, solvePnP IPPE_SQUARE at four distances) gave
+# 34.3-35.6 degrees and height 0.86-0.94; the frames in tests/frames were taken at 35.0, 0.90.
+# After the camera was moved and set back on 2026-12-14, the straight road at the start line put
+# it at 34.5 (its inner green edges meet at 34.8, a method that read 35.9 on the lab pose) and
+# the road as wide as in the lab at height 0.90. Roll is taken as zero.
+PITCH_DEG = 34.5
 """Optical axis below the horizontal, degrees."""
-HEIGHT: Final = 0.90
+HEIGHT = 0.90
 """Camera centre above the ground, marker sides."""
 
 

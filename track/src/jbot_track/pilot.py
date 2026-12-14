@@ -27,11 +27,19 @@ NO_DASH: Final = 0.03
 """A winning arc with less dash support than this has no dashes under it."""
 NO_DASH_FRAMES: Final = 10
 """After this many frames in a row with no dashes the robot is in the wrong corridor."""
+HOLD_TURN: Final = 1.0
+"""In a turn at least this tight (1 / marker side), a frame without dashes keeps the turn: the
+dashes have left the view on the inside, and the clear ground left in view is the outside."""
 LOST_FRAMES: Final = 5
 """This many off-road frames in a row are a loss."""
 UNDO_S: Final = 1.5
 """How much of the latest driving a loss undoes."""
 SNAP_EVERY: Final = 15
+MIN_LAP_S: Final = 5.0
+"""A start line seen sooner than this after the start or the last crossing is the same one."""
+PAST_LINE_S: Final = 1.0
+"""With `laps`, how long the pilot drives on after the last crossing, so the robot clears the
+line it saw ahead."""
 
 _STOP: Final = Drive(0.0, 0.0)
 _UNDO_SETTLE_S: Final = 0.2
@@ -78,16 +86,19 @@ class Summary:
     rms_lateral: float
     jitter: float
     mean_drive: float
+    crossings: list[float]
+    """When the start line came into view just ahead, seconds since the run started."""
 
 
 @dataclass(frozen=True)
 class Run:
-    """One call of `Pilot.run`: its length in seconds, the frames it drove on and the times
-    of its losses, both in seconds since it started."""
+    """One call of `Pilot.run`: its length in seconds, the frames it drove on, the times of
+    its losses and of its start-line crossings, all in seconds since it started."""
 
     seconds: float
     steps: list[Step]
     loss_times: list[float]
+    crossings: list[float]
 
     def summary(self) -> Summary:
         laterals = [step.lateral for step in self.steps if step.lateral is not None]
@@ -100,6 +111,7 @@ class Run:
             rms_lateral=math.sqrt(_mean([x * x for x in laterals])) if laterals else 1.0,
             jitter=float(np.mean(np.abs(np.diff(curvatures)))) if len(curvatures) > 2 else 1.0,
             mean_drive=_mean([(step.left + step.right) / 2 for step in self.steps]),
+            crossings=self.crossings,
         )
 
 
@@ -139,15 +151,21 @@ class Pilot:
         if not isinstance(exc, RacerConnectionError):
             await self._racer.send(_STOP)
 
-    async def run(self, gains: Gains, seconds: float, undo: bool = True) -> Run:
-        """Follow the road for `seconds`, then stop. On a loss, back out along the last
-        `UNDO_S` of driving (`undo`) and carry on, or end the run there. Raises PilotError
-        when no frame arrives for `FRAME_TIMEOUT_S`."""
+    async def run(
+        self, gains: Gains, seconds: float, undo: bool = True, laps: int | None = None
+    ) -> Run:
+        """Follow the road for `seconds`, then stop; with `laps`, stop sooner, `PAST_LINE_S`
+        after the start line has come into view that many times (a line in view within
+        `MIN_LAP_S` of the start is the one the robot starts on and does not count). On a
+        loss, back out along the last `UNDO_S` of driving (`undo`) and carry on, or end the
+        run there. Raises PilotError when no frame arrives for `FRAME_TIMEOUT_S`."""
         loop = asyncio.get_running_loop()
         voter = ArcVoter(length=gains.look, unknown=gains.unknown)
         start = loop.time()
         steps: list[Step] = []
         loss_times: list[float] = []
+        crossings: list[float] = []
+        on_line = False
         self._history.clear()
         seq = -1
         curvature: float | None = None
@@ -164,6 +182,17 @@ class Pilot:
                 raise PilotError(f"frame {frame.seq} is not a JPEG")
             vote = voter.vote(image, curvature, gains.smooth)
             now = loop.time()
+            # Off the road, dark ground ahead is the floor, not the line.
+            line = vote.start_line and vote.quality >= LOST_QUALITY and vote.best_dash >= NO_DASH
+            if line and not on_line and now - start - _last(crossings) >= MIN_LAP_S:
+                crossings.append(now - start)
+            on_line = line
+            if (
+                laps is not None
+                and len(crossings) >= laps
+                and now - start - crossings[-1] >= PAST_LINE_S
+            ):
+                break
             no_dash = no_dash + 1 if vote.best_dash < NO_DASH else 0
             if vote.quality < LOST_QUALITY or no_dash >= NO_DASH_FRAMES:
                 off_road += 1
@@ -180,10 +209,13 @@ class Pilot:
                     command = None
                 continue
             off_road = 0
+            wanted = vote.curvature
+            if no_dash > 0 and curvature is not None and abs(curvature) >= HOLD_TURN:
+                wanted = curvature
             curvature = (
-                vote.curvature
+                wanted
                 if curvature is None
-                else gains.alpha * vote.curvature + (1 - gains.alpha) * curvature
+                else gains.alpha * wanted + (1 - gains.alpha) * curvature
             )
             command = command_for(gains, curvature, command, now - command_at)
             command_at = now
@@ -206,7 +238,9 @@ class Pilot:
             if self._snaps is not None and frame.seq % SNAP_EVERY == 0:
                 self._snap(frame.seq, image, voter, vote)
         await self._racer.send(_STOP)
-        return Run(seconds=loop.time() - start, steps=steps, loss_times=loss_times)
+        return Run(
+            seconds=loop.time() - start, steps=steps, loss_times=loss_times, crossings=crossings
+        )
 
     def _close(self, sent: tuple[float, float, float] | None, now: float) -> None:
         """Put the command sent at `sent[2]`, which held until `now`, into the history."""
@@ -261,6 +295,10 @@ class Pilot:
         height = image.shape[0]
         view = cv2.resize(view, (height * 4 // 3, height))
         cv2.imwrite(str(self._snaps / f"{seq:06d}.jpg"), np.hstack([image, view]))
+
+
+def _last(crossings: list[float]) -> float:
+    return crossings[-1] if crossings else 0.0
 
 
 def _mean(values: list[float]) -> float:
