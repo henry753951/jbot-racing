@@ -10,7 +10,18 @@ from jbot_track.pilot import Pilot, Summary
 
 FACTORS: Final = (0.6, 1.5)
 """Each step tries a gain scaled by these, in order."""
-TUNABLE: Final = ("base", "steer", "look", "slow", "smooth", "alpha", "unknown", "half_b", "accel")
+TUNABLE: Final = (
+    "base",
+    "steer",
+    "look",
+    "slow",
+    "smooth",
+    "alpha",
+    "unknown",
+    "half_b",
+    "accel",
+    "rise",
+)
 # Lets the robot come to rest so a trial does not start with the last one's momentum.
 _REST_S: Final = 0.4
 

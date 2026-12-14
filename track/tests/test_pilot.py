@@ -73,12 +73,13 @@ async def test_a_loss_backs_out_along_the_last_commands(frame: Frames) -> None:
     assert len(run.loss_times) >= 2
     # The island still looks like road until NO_DASH_FRAMES go by without dashes, so the
     # pilot drives onto it; each loss then backs out of everything since the previous one,
-    # newest command first (all of it is shorter than UNDO_S).
+    # newest command first (all of it is shorter than UNDO_S). A run starts at rest, so its
+    # first command may leave the wheels standing; replayed, that one is not backward.
     expected: list[tuple[float, float]] = []
     since = 0.0
     for lost_at in run.loss_times:
         segment = [(s.left, s.right) for s in run.steps if since <= s.t < lost_at]
-        expected += [(-left, -right) for left, right in reversed(segment)]
+        expected += [(-left, -right) for left, right in reversed(segment) if left > 0]
         since = lost_at
     assert len(expected) >= len(road) + NO_DASH_FRAMES - 1
     backward = [(drive.left, drive.right) for drive in racer.drives if drive.left < 0]

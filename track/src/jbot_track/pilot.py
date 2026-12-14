@@ -199,6 +199,9 @@ class Pilot:
                 self._close(sent, now)
                 sent = None
                 await self._racer.send(_STOP)
+                # The wheels are stopped now: the next command ramps up from rest.
+                command = None
+                command_at = now
                 if off_road >= LOST_FRAMES:
                     loss_times.append(now - start)
                     if not undo:
@@ -206,7 +209,7 @@ class Pilot:
                     await self._undo()
                     off_road = no_dash = 0
                     curvature = None
-                    command = None
+                    command_at = loop.time()
                 continue
             off_road = 0
             wanted = vote.curvature

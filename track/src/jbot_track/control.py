@@ -3,6 +3,7 @@
 Duty is the racer's `Drive` unit, in [-1, 1]; curvature is 1 / marker side, positive right.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Final
 
@@ -34,6 +35,10 @@ class Gains:
     """Law 1: half the wheel track, marker sides."""
     accel: float = 0.4
     """Law 1: how fast the speed may rise, command per second; it falls at once."""
+    rise: float = 1.5
+    """How fast either wheel's command may grow, command per second, so a wheel that speeds
+    up does not spin on the poster; it may shrink at once. Unmeasured on the robot; `inf`
+    lifts the limit."""
     law: int = 0
     """0: base minus slow; 1: kinematic. See `steer`."""
 
@@ -58,24 +63,31 @@ def compensate(command: float) -> float:
 
 def base_minus_law(gains: Gains, curvature: float) -> Command:
     """Law 0, the one that works: forward `base - slow * |k|`, never negative, and the wheels
-    `steer * k` apart."""
+    `steer * k` apart. The inner wheel stops rather than turns backwards, so the tightest
+    turn pivots on it: past zero, `compensate` would flip it from +DEADBAND to -DEADBAND."""
     speed = max(0.0, gains.base - gains.slow * abs(curvature))
     difference = gains.steer * curvature
-    return Command(compensate(speed + difference), compensate(speed - difference), speed)
+    return Command(
+        compensate(max(0.0, speed + difference)),
+        compensate(max(0.0, speed - difference)),
+        speed,
+    )
 
 
 def kinematic_law(
     gains: Gains, curvature: float, previous: Command | None, elapsed: float
 ) -> Command:
-    """Law 1: speed `base / (1 + slow * |k|)`, rising at most `accel` per second since
-    `previous` (`elapsed` seconds ago), and wheels `v * (1 +- half_b * k)` as for a
-    differential drive. Measured on the poster it is worse than law 0: at base 0.18 over 30 s
-    it lost the road 19 times (0.12: 9 times), law 0 none. It stays for comparison."""
+    """Law 1: speed `base / (1 + slow * |k|)`, rising at most `accel` per second from
+    `previous` (`elapsed` seconds ago; None is at rest), and wheels `v * (1 +- half_b * k)`
+    as for a differential drive. Measured on the poster it is worse than law 0: at base 0.18
+    over 30 s it lost the road 19 times (0.12: 9 times), law 0 none. It stays for
+    comparison."""
     target = gains.base / (1 + gains.slow * abs(curvature))
-    if previous is None or target <= previous.speed:
+    previous_speed = 0.0 if previous is None else previous.speed
+    if target <= previous_speed:
         speed = target
     else:
-        speed = min(target, previous.speed + gains.accel * elapsed)
+        speed = min(target, previous_speed + gains.accel * elapsed)
     return Command(
         compensate(speed * (1 + gains.half_b * curvature)),
         compensate(speed * (1 - gains.half_b * curvature)),
@@ -86,9 +98,34 @@ def kinematic_law(
 def command_for(
     gains: Gains, curvature: float, previous: Command | None, elapsed: float
 ) -> Command:
-    """The command of `gains.law` for `curvature`; `previous` and `elapsed` as for law 1."""
+    """The command of `gains.law` for `curvature`, each wheel's command grown at most
+    `gains.rise` per second from `previous`, sent `elapsed` seconds ago. None is at rest: the
+    first command after a start or a stop ramps up from the deadband."""
     if gains.law == 0:
-        return base_minus_law(gains, curvature)
-    if gains.law == 1:
-        return kinematic_law(gains, curvature, previous, elapsed)
-    raise ValueError(f"no control law {gains.law}; 0 or 1")
+        wanted = base_minus_law(gains, curvature)
+    elif gains.law == 1:
+        wanted = kinematic_law(gains, curvature, previous, elapsed)
+    else:
+        raise ValueError(f"no control law {gains.law}; 0 or 1")
+    # An infinite rise times no time at all is NaN, which no wheel can be sent.
+    most = gains.rise * elapsed if elapsed > 0 else 0.0
+    left = _rise_limited(wanted.left, 0.0 if previous is None else previous.left, most)
+    right = _rise_limited(wanted.right, 0.0 if previous is None else previous.right, most)
+    return Command(left, right, wanted.speed)
+
+
+def _rise_limited(wanted: float, previous: float, most: float) -> float:
+    """Duty `wanted`, its command at most `most` larger than that of duty `previous`; a wheel
+    that turns round grows from rest."""
+    start = _command_of(previous) if previous * wanted > 0 else 0.0
+    command = _command_of(wanted)
+    if abs(command) <= abs(start) + most:
+        return wanted
+    return compensate(math.copysign(abs(start) + most, command))
+
+
+def _command_of(duty: float) -> float:
+    """The command `compensate` made `duty` from."""
+    if duty == 0.0:
+        return 0.0
+    return math.copysign(abs(duty) - DEADBAND, duty)
