@@ -83,7 +83,7 @@ class DriveController:
         return self._manual_rise
 
     def set_manual_rise(self, per_s: float) -> None:
-        """How fast either wheel may speed up under `drive_manual`, duty per second. Raises
+        """How fast the wheels may speed up under `drive_manual`, duty per second. Raises
         ValueError outside `RISE_RANGE`."""
         low, high = RISE_RANGE
         if not low <= per_s <= high:
@@ -116,10 +116,7 @@ class DriveController:
         if self._manual is not None and self._applied != (0.0, 0.0):
             previous_left, previous_right, since = self._manual
             elapsed = now - since
-        duty = (
-            manual_duty(left, previous_left, elapsed, self._manual_rise),
-            manual_duty(right, previous_right, elapsed, self._manual_rise),
-        )
+        duty = manual_duty(left, right, (previous_left, previous_right), elapsed, self._manual_rise)
         self.drive(*duty)
         self._manual = (*duty, now)
 
