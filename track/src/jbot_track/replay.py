@@ -22,6 +22,7 @@ from jbot_track.control import Gains
 from jbot_track.localize import Estimate, Localizer, wheel_motion
 from jbot_track.perception import ArcVoter, Vote, draw_vote
 from jbot_track.trackmap import TrackMap, load_poster
+from jbot_track.wheels import H13
 
 _HEIGHT: Final = 360
 _STRIP: Final = 150
@@ -60,7 +61,9 @@ def replay(run: Path, every: int = 1) -> Iterator[ReplayStep]:
         if picture is None:
             continue
         started = record.t if started is None else started
-        forward, turn = wheel_motion(drives, last_t, record.t) if last_t is not None else (0, 0)
+        forward, turn = (
+            wheel_motion(drives, last_t, record.t, H13) if last_t is not None else (0, 0)
+        )
         last_t = record.t
         vote = voter.vote(picture)
         estimate = localizer.step(picture, forward, turn, vote.start_line and vote.best_dash > 0.05)

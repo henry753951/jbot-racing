@@ -7,6 +7,7 @@ the bird's-eye view. Ground units and axes are those of `jbot_track.ground`.
 """
 
 from dataclasses import dataclass
+from functools import cache
 from typing import Final
 
 import cv2
@@ -60,6 +61,37 @@ def ground_view(bgr: MatLike) -> MatLike:
     return cv2.warpPerspective(
         bgr, VIEW.homography, VIEW.size, flags=cv2.INTER_LINEAR, borderValue=(255, 255, 255)
     )
+
+
+GROUND_CELL: Final = 6
+"""Pixels of `VIEW` per side of a `ground_cells` cell: a tenth of a marker side."""
+
+
+def ground_cells(bgr: MatLike) -> tuple[str, int, int]:
+    """The ground ahead in `bgr`, a corrected camera picture, as `VIEW` cut into cells of
+    `GROUND_CELL` pixels: a string of one character per cell, row by row from the farthest
+    row, each left to right ('.' white, 'g' green, 'd' dark, ' ' not seen), with the number
+    of cells across and deep. A cell takes the class most of its seen pixels have, green and
+    dark winning from a third of them, as thin lines would vanish otherwise."""
+    view = ground_view(bgr)
+    width, height = VIEW.size
+    wide, deep = width // GROUND_CELL, height // GROUND_CELL
+
+    def share(mask: MatLike) -> NDArray[np.float64]:
+        pixels = (np.asarray(mask)[: deep * GROUND_CELL, : wide * GROUND_CELL] > 0).astype(float)
+        return pixels.reshape(deep, GROUND_CELL, wide, GROUND_CELL).mean(axis=(1, 3))
+
+    seen, green, dark = share(_visible()), share(green_mask(view)), share(dark_mask(view))
+    classes = np.full((deep, wide), ".")
+    classes[green >= seen / 3] = "g"
+    classes[dark >= seen / 3] = "d"
+    classes[seen < 0.5] = " "
+    return "".join(classes.ravel()), wide, deep
+
+
+@cache
+def _visible() -> MatLike:
+    return VIEW.warp(np.full(IMAGE_SIZE[::-1], 255, np.uint8), nearest=True)
 
 
 def dash_mask(view: MatLike) -> MatLike:

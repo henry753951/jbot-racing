@@ -79,14 +79,13 @@ class Step:
 @dataclass(frozen=True)
 class Progress:
     """Where a run is, after each frame: seconds since it started, the start-line crossings
-    so far (seconds since the start), the losses so far, the frame's vote and the frame
-    itself, decoded."""
+    so far (seconds since the start), the losses so far, the frame's vote, whether it counts
+    as the start line and the frame itself, decoded."""
 
     t: float
     crossings: list[float]
     losses: int
-    curvature: float
-    quality: float
+    vote: Vote
     start_line: bool
     picture: MatLike
 
@@ -226,8 +225,7 @@ class Pilot:
                         now - start,
                         crossings,
                         len(loss_times),
-                        vote.curvature,
-                        vote.quality,
+                        vote,
                         line,
                         image,
                     )

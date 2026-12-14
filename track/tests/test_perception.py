@@ -5,7 +5,14 @@ import numpy as np
 import pytest
 from cv2.typing import MatLike
 
-from jbot_track.perception import ArcVoter, dash_mask, draw_vote, green_mask, ground_view
+from jbot_track.perception import (
+    ArcVoter,
+    dash_mask,
+    draw_vote,
+    green_mask,
+    ground_cells,
+    ground_view,
+)
 from jbot_track.pilot import LOST_QUALITY, NO_DASH
 
 Frames = Callable[[str], MatLike]
@@ -92,3 +99,17 @@ def test_a_wider_reach_takes_a_corner_no_sharper(frame: Frames) -> None:
     wide = ArcVoter(2.0, 0.06, reach=0.6).vote(hairpin)
     assert wide.curvature > 0.5
     assert abs(wide.curvature) <= abs(tight.curvature)
+
+
+def test_ground_cells_cover_the_view_and_find_the_road(
+    frame: Callable[[str], MatLike],
+) -> None:
+    cells, wide, deep = ground_cells(frame("on_road"))
+    assert (wide, deep) == (40, 30)
+    assert len(cells) == wide * deep
+    assert set(cells) <= set(".gd ")
+    # The far row is all seen; the near corners lie outside the camera's view.
+    assert " " not in cells[:wide]
+    assert cells[-1] == " "
+    assert "g" in cells
+    assert "d" in cells

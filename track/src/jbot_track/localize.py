@@ -23,8 +23,10 @@ from numpy.typing import NDArray
 
 from jbot_racing_wire import DriveRecord
 from jbot_track.ground import IMAGE_SIZE, BirdsEye
+from jbot_track.odometry import PictureOdometry
 from jbot_track.perception import dark_mask, green_mask
 from jbot_track.trackmap import PIXELS_PER_SIDE, TrackMap
+from jbot_track.wheels import WheelModel
 
 _PARTICLES: Final = 500
 _GAIN: Final = 6.0
@@ -33,11 +35,6 @@ _SIGMA: Final = 0.06
 """How far, marker sides, a seen pixel may land from its colour on the map and still count."""
 _POINTS: Final = {"green": 200, "dark": 100, "white": 200}
 
-_DEADBAND: Final = 0.07
-# From h13's three laps: 39.95 marker sides per 1.90 duty-seconds above the deadband, and a
-# full turn per 0.48 duty-seconds of wheel difference.
-_SIDES_PER_DUTY_S: Final = 39.95 / 1.90
-_RADIANS_PER_DUTY_S: Final = 2 * np.pi / 0.48
 # The pilot calls a start line while the checker lies 0.35-1.1 ahead of the robot.
 # Unmeasured; at the crossings the estimate sits about 0.4 behind this.
 _LINE_SEEN_AHEAD: Final = 0.7
@@ -47,9 +44,6 @@ _RELAX: Final = 0.8
 """Per frame, the heading error kept: the pilot steers it back along the road."""
 
 _VIEW: Final = BirdsEye(x_range=(-1.6, 1.6), z_range=(0.35, 2.4), pixels_per_side=30)
-_ODOMETRY: Final = BirdsEye(x_range=(-1.4, 1.4), z_range=(0.35, 2.2), pixels_per_side=50)
-_ECC_STOP: Final = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 60, 1e-5)
-_ECC_MIN: Final = 0.6
 
 
 @dataclass(frozen=True)
@@ -66,23 +60,27 @@ class Estimate:
     a poor one."""
 
 
-def wheel_motion(drives: Sequence[DriveRecord], start: float, end: float) -> tuple[float, float]:
+def wheel_motion(
+    drives: Sequence[DriveRecord], start: float, end: float, wheels: WheelModel
+) -> tuple[float, float]:
     """Forward travel, marker sides, and turn, radians to the right, that the motor duties in
-    `drives` (ordered by time) give between times `start` and `end`."""
+    `drives` (ordered by time) give between times `start` and `end`, for wheels that answer
+    duty as `wheels`."""
     forward = turn = 0.0
     for drive, after in zip(drives, [*drives[1:], None], strict=False):
         until = after.t if after is not None else end
         span = min(until, end) - max(drive.t, start)
         if span <= 0:
             continue
-        left, right = _above_deadband(drive.left), _above_deadband(drive.right)
+        left = _above(drive.left, wheels.left_deadband)
+        right = _above(drive.right, wheels.right_deadband)
         forward += (left + right) / 2 * span
         turn += (left - right) * span
-    return forward * _SIDES_PER_DUTY_S, turn * _RADIANS_PER_DUTY_S
+    return forward * wheels.forward, turn * wheels.turn
 
 
-def _above_deadband(duty: float) -> float:
-    return float(np.sign(duty) * max(0.0, abs(duty) - _DEADBAND))
+def _above(duty: float, deadband: float) -> float:
+    return float(np.sign(duty) * max(0.0, abs(duty) - deadband))
 
 
 class Localizer:
@@ -100,17 +98,16 @@ class Localizer:
             ],
             1,
         )
+        self._odometry = PictureOdometry()
         self._feature: NDArray[np.float32] | None = None
-        valid = _ODOMETRY.warp(np.full(IMAGE_SIZE[::-1], 255, np.uint8), nearest=True)
-        self._odometry_valid = cv2.erode(np.asarray(valid), np.ones((7, 7), np.uint8))
 
     def step(self, bgr: MatLike, forward: float, wheel_turn: float, start_line: bool) -> Estimate:
         """`forward` and `wheel_turn` are `wheel_motion` since the last frame; `start_line` is
         the pilot's vote for this frame."""
-        feature = _odometry_feature(bgr)
+        feature = self._odometry.feature(bgr)
         if self._feature is not None:
-            turn = self._picture_turn(self._feature, feature)
-            self._move(forward, wheel_turn if turn is None else turn)
+            seen = self._odometry.motion(self._feature, feature)
+            self._move(forward, wheel_turn if seen is None else seen[1])
         self._feature = feature
         seen = self._observe(bgr)
         if start_line:
@@ -216,33 +213,3 @@ class Localizer:
             total += np.exp(-0.5 * (off / _SIGMA) ** 2).mean(1)
         off_road = np.abs(track_poses[:, 1])
         return total - 3.0 * np.maximum(0.0, off_road - 0.5)
-
-    def _picture_turn(
-        self, before: NDArray[np.float32], after: NDArray[np.float32]
-    ) -> float | None:
-        """How far the robot turned right between two odometry features, or None when they
-        do not align."""
-        try:
-            match, warp = cv2.findTransformECC(
-                before,
-                after,
-                np.eye(2, 3, dtype=np.float32),
-                cv2.MOTION_EUCLIDEAN,
-                _ECC_STOP,
-                self._odometry_valid,
-                5,
-            )
-        except cv2.error:
-            return None
-        if match < _ECC_MIN:
-            return None
-        # The warp maps the new view into the old. Its angle is the robot's turn: the ground
-        # turns the other way under the robot, and the view's rows run against z, a mirror.
-        return float(np.arctan2(warp[0, 1], warp[0, 0]))
-
-
-def _odometry_feature(bgr: MatLike) -> NDArray[np.float32]:
-    view = _ODOMETRY.warp(bgr)
-    green = np.asarray(green_mask(view), np.float32)
-    dark = np.asarray(dark_mask(view), np.float32)
-    return np.asarray(cv2.GaussianBlur((0.6 * green + dark) / 255, (0, 0), 3), np.float32)

@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from typing import Final
 
 DEADBAND: Final = 0.07
-"""Duty below which a wheel of this JetBot does not turn on the poster."""
+"""Duty below which a wheel of this JetBot does not turn on the poster, with the old tyres;
+a wheel calibration (`wheels`) measures the robot's own and sets `Gains.deadband`."""
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ class Gains:
     """Law 0: |curvature| from which `boost` is gone, 1 / marker side; positive."""
     law: int = 0
     """0: base minus slow; 1: kinematic. See `steer`."""
+    deadband: float = DEADBAND
+    """Duty at which a wheel starts to move the robot; every command is measured from it."""
 
 
 @dataclass(frozen=True)
@@ -60,12 +63,12 @@ class Command:
     speed: float
 
 
-def compensate(command: float) -> float:
+def compensate(command: float, deadband: float = DEADBAND) -> float:
     """Wheel duty for a command measured from the deadband: a non-zero command starts where
     the wheel starts to turn. Commands under 0.005 stop the wheel; the result is in [-1, 1]."""
     if abs(command) < 0.005:
         return 0.0
-    magnitude = min(DEADBAND + abs(command), 1.0)
+    magnitude = min(deadband + abs(command), 1.0)
     return magnitude if command > 0 else -magnitude
 
 
@@ -80,8 +83,8 @@ def base_minus_law(gains: Gains, curvature: float) -> Command:
     speed = cornering + gains.boost * straightness
     difference = gains.steer * curvature * (speed / cornering if cornering > 0 else 1.0)
     return Command(
-        compensate(max(0.0, speed + difference)),
-        compensate(max(0.0, speed - difference)),
+        compensate(max(0.0, speed + difference), gains.deadband),
+        compensate(max(0.0, speed - difference), gains.deadband),
         speed,
     )
 
@@ -101,8 +104,8 @@ def kinematic_law(
     else:
         speed = min(target, previous_speed + gains.accel * elapsed)
     return Command(
-        compensate(speed * (1 + gains.half_b * curvature)),
-        compensate(speed * (1 - gains.half_b * curvature)),
+        compensate(speed * (1 + gains.half_b * curvature), gains.deadband),
+        compensate(speed * (1 - gains.half_b * curvature), gains.deadband),
         speed,
     )
 
@@ -121,23 +124,24 @@ def command_for(
         raise ValueError(f"no control law {gains.law}; 0 or 1")
     # An infinite rise times no time at all is NaN, which no wheel can be sent.
     most = gains.rise * elapsed if elapsed > 0 else 0.0
-    left = _rise_limited(wanted.left, 0.0 if previous is None else previous.left, most)
-    right = _rise_limited(wanted.right, 0.0 if previous is None else previous.right, most)
+    band = gains.deadband
+    left = _rise_limited(wanted.left, 0.0 if previous is None else previous.left, most, band)
+    right = _rise_limited(wanted.right, 0.0 if previous is None else previous.right, most, band)
     return Command(left, right, wanted.speed)
 
 
-def _rise_limited(wanted: float, previous: float, most: float) -> float:
+def _rise_limited(wanted: float, previous: float, most: float, deadband: float) -> float:
     """Duty `wanted`, its command at most `most` larger than that of duty `previous`; a wheel
     that turns round grows from rest."""
-    start = _command_of(previous) if previous * wanted > 0 else 0.0
-    command = _command_of(wanted)
+    start = _command_of(previous, deadband) if previous * wanted > 0 else 0.0
+    command = _command_of(wanted, deadband)
     if abs(command) <= abs(start) + most:
         return wanted
-    return compensate(math.copysign(abs(start) + most, command))
+    return compensate(math.copysign(abs(start) + most, command), deadband)
 
 
-def _command_of(duty: float) -> float:
+def _command_of(duty: float, deadband: float) -> float:
     """The command `compensate` made `duty` from."""
     if duty == 0.0:
         return 0.0
-    return math.copysign(abs(duty) - DEADBAND, duty)
+    return math.copysign(abs(duty) - deadband, duty)
