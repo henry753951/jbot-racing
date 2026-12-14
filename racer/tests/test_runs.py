@@ -6,6 +6,7 @@ from jbot_racing_wire import (
     Error,
     Estop,
     ManualDrive,
+    MapPose,
     RunPreset,
     RunStatus,
     StartRun,
@@ -121,3 +122,13 @@ async def test_a_run_cannot_start_while_estopped(tmp_path) -> None:
         await send(phone, Estop(engaged=True))
         await send(phone, StartRun(preset="laps", laps=1, record=False))
         assert "e-stop" in (await receive(phone, Error)).message
+
+
+async def test_map_poses_of_the_run_reach_every_client(tmp_path) -> None:
+    async with racer(tmp_path) as r, connect(r.url) as phone, connect(r.url) as dashboard:
+        await send(phone, StartRun(preset="laps", laps=2, record=False))
+        first = await receive(dashboard, MapPose)
+        second = await receive(dashboard, MapPose)
+    # The fake pilot also sends a pose of another run between these; it never gets through.
+    assert (first.s, second.s) == (1.0, 2.0)
+    assert first.run == second.run != "another-run"

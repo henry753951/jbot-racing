@@ -6,7 +6,7 @@ import sys
 
 from websockets.asyncio.client import connect
 
-from jbot_racing_wire import Drive, RunStatus, encode_client
+from jbot_racing_wire import Drive, MapPose, RunStatus, encode_client
 
 
 async def main() -> None:
@@ -52,6 +52,8 @@ async def main() -> None:
                 await asyncio.sleep(0.02)
         for lap in range(1, args.laps + 1):
             await racer.send(status("running", lap))
+            await racer.send(encode_client(MapPose(args.run, 750.0, 694.0, 0.0, float(lap), 2.0)))
+            await racer.send(encode_client(MapPose("another-run", 0.0, 0.0, 0.0, 0.0, 0.0)))
         await racer.send(status("finished", args.laps))
 
 

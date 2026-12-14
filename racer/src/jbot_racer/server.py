@@ -28,6 +28,7 @@ from jbot_racing_wire import (
     Hello,
     Imu,
     ManualDrive,
+    MapPose,
     Marker,
     Pose,
     Record,
@@ -238,14 +239,18 @@ class RacerServer:
                 case StopRun():
                     if self._pilot.running:
                         await self._stop_run("stopped on request")
-                case RunStatus():
+                case RunStatus() | MapPose():
                     # Only the pilot of the run that is going reports on it.
                     if (
                         self._pilot.running
                         and self._run is not None
                         and message.run == self._run.run
                     ):
-                        self._publish(message)
+                        if isinstance(message, RunStatus):
+                            self._publish(message)
+                        else:
+                            clients = [client.connection for client in self._clients]
+                            broadcast(clients, encode_racer(message))
                 case Imu() | Pose() | Marker():
                     # A phone streams whether or not anyone records; idle samples are dropped.
                     if self._recorder.name is not None:
