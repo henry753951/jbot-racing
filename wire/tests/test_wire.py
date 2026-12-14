@@ -1,0 +1,123 @@
+from pathlib import Path
+
+import pytest
+
+from jbot_racing_wire import (
+    LOG_NAME,
+    Drive,
+    DriveRecord,
+    Frame,
+    FrameRecord,
+    Imu,
+    ImuRecord,
+    Marker,
+    Pose,
+    RunMeta,
+    State,
+    WireError,
+    decode_client,
+    decode_frame,
+    decode_racer,
+    encode_client,
+    encode_frame,
+    encode_racer,
+    encode_record,
+    frame_file,
+    phone_record,
+    read_run,
+)
+
+
+def test_client_message_round_trips() -> None:
+    assert decode_client(encode_client(Drive(0.25, -0.5))) == Drive(0.25, -0.5)
+
+
+def test_racer_message_round_trips_with_optional_field() -> None:
+    idle = State(1.5, 0.0, 0.0, False, 0.3, None, 0, 29.7)
+    recording = State(1.5, 0.1, 0.1, False, 0.3, "20261215-101500-lap", 12, 29.7)
+    assert decode_racer(encode_racer(idle)) == idle
+    assert decode_racer(encode_racer(recording)) == recording
+
+
+def test_whole_number_duty_is_a_float() -> None:
+    message = decode_client('{"type":"drive","left":1,"right":0}')
+    assert message == Drive(1.0, 0.0)
+    assert isinstance(message, Drive)
+    assert isinstance(message.left, float)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        "[1, 2]",
+        '{"left":0.1,"right":0.1}',
+        '{"type":"state","t":0}',
+        '{"type":"drive","left":0.1}',
+        '{"type":"drive","left":0.1,"right":0.1,"extra":1}',
+        '{"type":"drive","left":"0.1","right":0.1}',
+        '{"type":"drive","left":true,"right":0.1}',
+        '{"type":"drive","left":NaN,"right":0.1}',
+        '{"type":"drive","left":Infinity,"right":0.1}',
+        '{"type":"estop","engaged":1}',
+    ],
+)
+def test_malformed_client_message_is_refused(text: str) -> None:
+    with pytest.raises(WireError):
+        decode_client(text)
+
+
+def test_frame_round_trips() -> None:
+    frame = Frame(seq=7, t=1765764000.125, jpeg=b"\xff\xd8jpeg\xff\xd9")
+    assert decode_frame(encode_frame(frame)) == frame
+
+
+def test_frame_without_a_picture_is_refused() -> None:
+    with pytest.raises(WireError):
+        decode_frame(encode_frame(Frame(1, 0.0, b"")))
+
+
+def _write_log(run_dir: Path, text: str) -> None:
+    (run_dir / LOG_NAME).write_text(text)
+
+
+def test_run_reads_back_in_order(tmp_path: Path) -> None:
+    records = [
+        RunMeta("20261215-101500-lap", "lap", 100.0, 640, 360, 30),
+        DriveRecord(100.0, 0.0, 0.0),
+        FrameRecord(1, 100.03, frame_file(1)),
+        DriveRecord(100.05, 0.2, 0.2),
+    ]
+    _write_log(tmp_path, "".join(encode_record(record) + "\n" for record in records))
+    assert list(read_run(tmp_path)) == records
+    assert frame_file(1) == "frames/000001.jpg"
+
+
+def test_run_cut_off_mid_line_reads_up_to_the_cut(tmp_path: Path) -> None:
+    first = DriveRecord(100.0, 0.0, 0.0)
+    _write_log(tmp_path, encode_record(first) + "\n" + encode_record(first)[:10])
+    assert list(read_run(tmp_path)) == [first]
+
+
+def test_corrupt_line_inside_a_run_is_an_error(tmp_path: Path) -> None:
+    _write_log(tmp_path, "garbage\n" + encode_record(DriveRecord(1.0, 0.0, 0.0)) + "\n")
+    with pytest.raises(WireError):
+        list(read_run(tmp_path))
+
+
+def test_phone_samples_round_trip() -> None:
+    samples = [
+        Imu(5.0, 0.1, 0.2, 0.3, 1.0, 2.0, 3.0, 0.0, -9.8, 0.0),
+        Pose(5.0, 1.0, 0.1, -2.0, 0.0, 0.0, 0.0, 1.0, "normal"),
+        Marker(5.0, "A1", "datamatrix", *[float(n) for n in range(12)]),
+    ]
+    for sample in samples:
+        assert decode_client(encode_client(sample)) == sample
+
+
+def test_phone_record_keeps_both_clocks(tmp_path: Path) -> None:
+    sample = Imu(5.0, 0.1, 0.2, 0.3, 1.0, 2.0, 3.0, 0.0, -9.8, 0.0)
+    record = phone_record(sample, received_t=100.5)
+    assert record == ImuRecord(100.5, 5.0, 0.1, 0.2, 0.3, 1.0, 2.0, 3.0, 0.0, -9.8, 0.0)
+    _write_log(tmp_path, encode_record(record) + "\n")
+    assert list(read_run(tmp_path)) == [record]
