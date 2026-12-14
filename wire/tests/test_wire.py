@@ -13,6 +13,7 @@ from jbot_racing_wire import (
     ManualDrive,
     MapPose,
     Marker,
+    PilotView,
     Pose,
     RunMeta,
     RunPreset,
@@ -21,6 +22,7 @@ from jbot_racing_wire import (
     StartRun,
     State,
     StopRun,
+    WheelCalibration,
     WireError,
     decode_client,
     decode_frame,
@@ -181,3 +183,30 @@ def test_map_pose_goes_both_ways() -> None:
     pose = MapPose(run="r", x=750.0, y=694.3, heading=0.1, s=3.2, fit=1.8)
     assert decode_client(encode_client(pose)) == pose
     assert decode_racer(encode_racer(pose)) == pose
+
+
+def test_pilot_view_and_wheel_calibration_go_both_ways() -> None:
+    view = PilotView(
+        run="r",
+        curvature=0.4,
+        quality=1.7,
+        dash=0.6,
+        start_line=False,
+        left=0.2,
+        right=0.1,
+        look=2.0,
+        scores="0.1,0.2",
+        cells=".g d",
+        cells_wide=2,
+        cells_deep=2,
+        x_min=-2.0,
+        x_max=2.0,
+        z_min=0.3,
+        z_max=3.3,
+    )
+    wheels = WheelCalibration(
+        run="r", left_deadband=0.09, right_deadband=0.1, forward=21.0, turn=13.0, t=1.0
+    )
+    for message in (view, wheels):
+        assert decode_client(encode_client(message)) == message
+        assert decode_racer(encode_racer(message)) == message

@@ -221,6 +221,54 @@ class MapPose:
 
 
 @dataclass(frozen=True, slots=True)
+class PilotView:
+    """What the pilot of the run that is going sees, about 5 times a second; passed on by the
+    racer like MapPose. Robot frame: origin at the robot, z forward, x right, marker sides.
+
+    `curvature` is the chosen arc (1 / marker side, positive right), `quality` its score
+    (above 1.6 good, below 1.2 poor), `dash` its dash support (0 to 1), `start_line` whether
+    the start line is just ahead, `left`/`right` the duty last sent. `scores` holds the
+    candidate arcs' scores, comma-separated, one per curvature from -3.0 to 3.0 in steps of
+    0.1, each `look` marker sides long. `cells` is the ground ahead, `cells_wide` by
+    `cells_deep` characters row by row from the farthest row, each left to right, spanning
+    `x_min` to `x_max` and `z_min` to `z_max`: '.' white, 'g' green edge, 'd' dark (dashes,
+    the start line, markers), ' ' not seen."""
+
+    run: str
+    curvature: float
+    quality: float
+    dash: float
+    start_line: bool
+    left: float
+    right: float
+    look: float
+    scores: str
+    cells: str
+    cells_wide: int
+    cells_deep: int
+    x_min: float
+    x_max: float
+    z_min: float
+    z_max: float
+
+
+@dataclass(frozen=True, slots=True)
+class WheelCalibration:
+    """What a calibration run measured, once when it ends; the racer passes it on and repeats
+    the latest after Hello. Deadbands are the duty at which each wheel starts to move the
+    robot; `forward` is marker sides per second per unit of duty above the deadband with both
+    wheels forward, `turn` radians per second to the right per unit of wheel difference
+    (left minus right, each above its deadband). `t` is the robot's Unix time of the measurement."""
+
+    run: str
+    left_deadband: float
+    right_deadband: float
+    forward: float
+    turn: float
+    t: float
+
+
+@dataclass(frozen=True, slots=True)
 class Error:
     """A request the racer refused."""
 
@@ -240,9 +288,13 @@ type ClientMessage = (
     | StopRun
     | RunStatus
     | MapPose
+    | PilotView
+    | WheelCalibration
     | PhoneSample
 )
-type RacerMessage = Hello | State | RunPreset | RunStatus | MapPose | Error
+type RacerMessage = (
+    Hello | State | RunPreset | RunStatus | MapPose | PilotView | WheelCalibration | Error
+)
 
 _CLIENT: Final[dict[str, type]] = {
     "drive": Drive,
@@ -256,6 +308,8 @@ _CLIENT: Final[dict[str, type]] = {
     "stop_run": StopRun,
     "run_status": RunStatus,
     "map_pose": MapPose,
+    "pilot_view": PilotView,
+    "wheel_calibration": WheelCalibration,
     "imu": Imu,
     "pose": Pose,
     "marker": Marker,
@@ -266,6 +320,8 @@ _RACER: Final[dict[str, type]] = {
     "run_preset": RunPreset,
     "run_status": RunStatus,
     "map_pose": MapPose,
+    "pilot_view": PilotView,
+    "wheel_calibration": WheelCalibration,
     "error": Error,
 }
 
