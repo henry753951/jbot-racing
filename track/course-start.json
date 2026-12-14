@@ -1,0 +1,18 @@
+{
+ "segments": [
+  {
+   "kind": "straight",
+   "length": 0.284,
+   "boost": 0.12,
+   "brake": 0.45,
+   "base": null
+  },
+  {
+   "kind": "left",
+   "length": 0.091,
+   "boost": 0.0,
+   "brake": 0.3,
+   "base": null
+  }
+ ]
+}
