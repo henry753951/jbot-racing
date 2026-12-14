@@ -1,0 +1,8 @@
+.DS_Store
+.venv/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+/data/
+var/

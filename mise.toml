@@ -1,0 +1,8 @@
+# Toolchain pinned for every contributor. Run `mise install` once.
+[tools]
+node = "24"
+bun = "1.3"
+uv = "0.12"
+just = "1.59.0"
+xcodegen = "2.49.1"
+swiftformat = "0.64.8"
