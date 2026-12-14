@@ -14,8 +14,9 @@
 
 | 分支 | 內容 | 實車成績 |
 | --- | --- | --- |
-| `feat/track-race-fastest`（commit `e565137`） | **最快的 0 失誤版** | 三圈 **55.5 秒**（18.6 / 18.2 / 18.7），0 失誤 |
+| `feat/track-race-fastest` | **最快的 0 失誤版** | 三圈 **55.5 秒**（18.6 / 18.2 / 18.7），0 失誤 |
 | `feat/track-race-latest` | 上面那版，再加三個 commit：輪子加速限制、直線加速（預設關）、`reach`（切彎） | 輪子限制：56.3 秒、0 失誤，跟之前差不多；另外兩項還沒上車測 |
+| `feat/track-course-map` | latest 再加學習式賽道地圖（另一個對話做的） | 還沒上車測 |
 
 最快版的指令（在車上執行）：
 
@@ -104,8 +105,12 @@ racer 狀態正常：沒有急停，max_duty 0.6，指令都有送出去。所�
 
 - 從起跑線開始數路段（直線、左彎、右彎）。
 - 用 `follow --learn course.json` 跑一趟學習，用 `follow --course course.json` 比賽：直線加速，已知的難彎提前減速。
-- 它在 worktree `..\jbot-racing-slip`（分支 `feat/track-wheel-rise`）工作，會以 patch 的形式交付，改動範圍是新的 `course.py` 加上 `pilot.py` 和 `cli.py` 的小掛勾。
-- 套用之前先確認 patch 是以 `feat/track-race-latest` 為基礎做的。
+- 已經做好，在分支 **`feat/track-course-map`**（以 `feat/track-race-latest` 為基礎）。新增 `course.py`，`pilot.py` 和 `cli.py` 各加一點掛勾。68 個測試通過，**還沒上車測**。
+- 三趟舊紀錄每一圈都切成同樣的 15 段：S L S L S R S L S R S L S L S（S 是直線，L 左彎，R 右彎）。
+- 輪胎貼了膠帶，每段長度都會變，要**重新學習**：在起跑線原地起跑，跑 `follow --laps 3 --seconds 120 --learn course.json`。
+- 然後編輯 `course.json`，給直線段加 `boost` / `brake`，給那兩個難彎降 `base`。
+- 比賽用 `follow --laps 3 --course course.json`。max-duty 至少要 base + boost + 0.07 + 轉向。
+- 用舊輪胎學出來的參考檔：`C:\Users\User\Documents\Claude\Jetbot_racing\course-h15-draft.json`。原始 patch：`..\course-map.patch`。
 
 ## 還沒決定的事
 
