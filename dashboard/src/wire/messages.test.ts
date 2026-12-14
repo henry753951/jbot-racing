@@ -42,6 +42,28 @@ describe("encodeClient", () => {
 });
 
 describe("decodeRacer", () => {
+  it("reads the run messages the phone uses", () => {
+    const preset = { type: "run_preset", name: "follow-h15", mode: "follow", description: "x" };
+    expect(decodeRacer(JSON.stringify(preset))).toEqual(preset);
+    const status = {
+      type: "run_status",
+      run: "r",
+      preset: "follow-h15",
+      phase: "running",
+      message: "",
+      laps: 2,
+      lap: 1,
+      losses: 0,
+      elapsed_s: 20.5,
+      last_lap_s: 19.1,
+      best_lap_s: 19.1,
+      start_line: false,
+      curvature: -0.5,
+      quality: 0.9,
+    };
+    expect(decodeRacer(JSON.stringify(status))).toEqual(status);
+  });
+
   it("reads hello, state and error", () => {
     const hello = {
       type: "hello",

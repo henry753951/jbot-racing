@@ -76,6 +76,32 @@ export interface State {
   camera_fps: number;
 }
 
+/** One way the onboard pilot can drive, offered for `start_run`; sent after `hello`. */
+export interface RunPreset {
+  type: "run_preset";
+  name: string;
+  mode: string;
+  description: string;
+}
+
+/** How the run started from a client is going; see `RunStatus` in the Python wire. */
+export interface RunStatus {
+  type: "run_status";
+  run: string;
+  preset: string;
+  phase: string;
+  message: string;
+  laps: number;
+  lap: number;
+  losses: number;
+  elapsed_s: number;
+  last_lap_s: number;
+  best_lap_s: number;
+  start_line: boolean;
+  curvature: number;
+  quality: number;
+}
+
 /** A request the racer refused, and why. */
 export interface ErrorMessage {
   type: "error";
@@ -83,7 +109,7 @@ export interface ErrorMessage {
 }
 
 export type ClientMessage = Drive | ManualDrive | Estop | SetMaxDuty | RecordMessage | Video;
-export type RacerMessage = Hello | State | ErrorMessage;
+export type RacerMessage = Hello | State | RunPreset | RunStatus | ErrorMessage;
 
 /** What the racer accepts as a run label. */
 export const RUN_LABEL = /^[a-z0-9_-]{1,40}$/;
@@ -116,6 +142,22 @@ const RACER_FIELDS: {
     recording: "str?",
     recorded_frames: "int",
     camera_fps: "float",
+  },
+  run_preset: { name: "str", mode: "str", description: "str" },
+  run_status: {
+    run: "str",
+    preset: "str",
+    phase: "str",
+    message: "str",
+    laps: "int",
+    lap: "int",
+    losses: "int",
+    elapsed_s: "float",
+    last_lap_s: "float",
+    best_lap_s: "float",
+    start_line: "bool",
+    curvature: "float",
+    quality: "float",
   },
   error: { message: "str" },
 };

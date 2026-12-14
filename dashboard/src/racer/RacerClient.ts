@@ -196,6 +196,10 @@ export class RacerClient {
         case "error":
           this.#reportError(message.message);
           return;
+        case "run_preset":
+        case "run_status":
+          // Runs are started and followed from the phone; this page does not show them yet.
+          return;
       }
     } catch (error) {
       if (!(error instanceof WireError)) throw error;
