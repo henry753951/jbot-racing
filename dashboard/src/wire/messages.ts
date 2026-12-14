@@ -102,6 +102,17 @@ export interface RunStatus {
   quality: number;
 }
 
+/** Where the pilot of the run places the robot on the poster map; see `MapPose` in Python. */
+export interface MapPose {
+  type: "map_pose";
+  run: string;
+  x: number;
+  y: number;
+  heading: number;
+  s: number;
+  fit: number;
+}
+
 /** A request the racer refused, and why. */
 export interface ErrorMessage {
   type: "error";
@@ -109,7 +120,7 @@ export interface ErrorMessage {
 }
 
 export type ClientMessage = Drive | ManualDrive | Estop | SetMaxDuty | RecordMessage | Video;
-export type RacerMessage = Hello | State | RunPreset | RunStatus | ErrorMessage;
+export type RacerMessage = Hello | State | RunPreset | RunStatus | MapPose | ErrorMessage;
 
 /** What the racer accepts as a run label. */
 export const RUN_LABEL = /^[a-z0-9_-]{1,40}$/;
@@ -159,6 +170,7 @@ const RACER_FIELDS: {
     curvature: "float",
     quality: "float",
   },
+  map_pose: { run: "str", x: "float", y: "float", heading: "float", s: "float", fit: "float" },
   error: { message: "str" },
 };
 

@@ -198,6 +198,7 @@ export class RacerClient {
           return;
         case "run_preset":
         case "run_status":
+        case "map_pose":
           // Runs are started and followed from the phone; this page does not show them yet.
           return;
       }
