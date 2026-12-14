@@ -14,6 +14,7 @@ from jbot_track.course import Course, CourseLearner, CourseTracker
 from jbot_track.pilot import (
     FRAME_TIMEOUT_S,
     HOLD_FRAMES,
+    HOLD_PIVOT,
     HOLD_TURN,
     LOST_FRAMES,
     NO_DASH_FRAMES,
@@ -116,7 +117,10 @@ async def test_a_tight_turn_is_kept_while_the_dashes_are_out_of_view(frame: Fram
     assert len(run.steps) == len(turn) + HOLD_FRAMES - 1
     kept = run.steps[len(turn) - 1].curvature
     assert abs(kept) >= HOLD_TURN
-    assert {step.curvature for step in run.steps[len(turn) :]} == {kept}
+    blind = [step.curvature for step in run.steps[len(turn) :]]
+    assert all(curvature * kept > 0 and abs(curvature) >= abs(kept) for curvature in blind)
+    assert abs(blind[-1]) == pytest.approx(max(abs(kept), HOLD_PIVOT), abs=0.01)
+    assert min(run.steps[-1].left, run.steps[-1].right) == 0.0
 
 
 async def test_a_silent_camera_stops_the_run(frame: Frames) -> None:
@@ -165,7 +169,7 @@ async def test_a_tight_turn_keeps_turning_when_the_dashes_leave_the_view(frame: 
     held = [step for step in run.steps if step.best_dash < 0.03]
     assert turning
     assert held
-    assert all(step.curvature == pytest.approx(turning[-1].curvature) for step in held)
+    assert all(step.curvature >= turning[-1].curvature - 1e-9 for step in held)
 
 
 async def test_it_learns_the_course_and_then_boosts_where_the_course_says(

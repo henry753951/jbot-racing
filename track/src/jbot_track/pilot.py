@@ -33,8 +33,11 @@ HOLD_TURN: Final = 1.0
 dashes have left the view on the inside, and the clear ground left in view is the outside."""
 HOLD_FRAMES: Final = 45
 """How many frames in a row a tight turn is kept without dashes (about 1.5 s) before the
-robot counts as off the road: it pivots on its inner wheel meanwhile, which sweeps the camera
-back over the road without leaving it."""
+robot counts as off the road."""
+HOLD_PIVOT: Final = 2.0
+"""The curvature a kept turn tightens to, 1 / marker side: enough to stop the inner wheel, so
+the robot pivots on it and sweeps the camera back over the road. Kept at 1.1 it drove an arc
+off the poster instead."""
 HOLD_RELEASE_DASH: Final = 0.3
 """In a kept turn, dash support below which a vote for the other side is still a stray dash
 of another stretch of road, not the road ahead."""
@@ -277,7 +280,7 @@ class Pilot:
             off_road = 0
             wanted = vote.curvature
             if no_dash > 0 and curvature is not None and abs(curvature) >= HOLD_TURN:
-                wanted = curvature
+                wanted = math.copysign(max(abs(curvature), HOLD_PIVOT), curvature)
             curvature = (
                 wanted
                 if curvature is None
