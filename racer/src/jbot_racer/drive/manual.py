@@ -37,12 +37,9 @@ def manual_duty(
     leaves one wheel stalled while the other drives. Both wheels move toward the stick along
     one straight line in command space, by at most `rise_per_s` per second while the faster
     wheel speeds up and `FALL_PER_S` while it slows down: they arrive together, so the robot
-    holds its line while it speeds up, slows down or turns harder. A released stick (both
-    commands 0) stops at once, since nothing may follow it. The result is in [-1, 1];
-    `max_duty` still applies after it."""
+    holds its line while it speeds up, slows down or turns harder, and coasts to a stop when
+    the stick is let go. The result is in [-1, 1]; `max_duty` still applies after it."""
     wanted = (max(-1.0, min(left, 1.0)), max(-1.0, min(right, 1.0)))
-    if wanted == (0.0, 0.0):
-        return 0.0, 0.0
     start = (_command_of(previous[0]), _command_of(previous[1]))
     speeding_up = max(map(abs, wanted)) > max(map(abs, start))
     step_s = max(0.0, min(elapsed_s, _LONGEST_STEP_S))

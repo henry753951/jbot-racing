@@ -151,3 +151,38 @@ async def test_motors_stop_before_a_motor_error_propagates() -> None:
 
     assert (motors.left, motors.right) == (0.0, 0.0)
     assert drive.applied == (0.0, 0.0)
+
+
+def test_a_released_stick_coasts_to_a_stop_with_no_more_commands(
+    run_virtual: RunVirtual,
+) -> None:
+    async def main() -> None:
+        drive, motors, changes = controlled()
+        for _ in range(20):
+            drive.drive_manual(0.4, 0.4)
+            await asyncio.sleep(0.05)
+        cruising = motors.left
+        drive.drive_manual(0.0, 0.0)
+        assert 0 < motors.left < cruising
+        await asyncio.sleep(0.25)
+        assert (motors.left, motors.right) == (0.0, 0.0)
+        slowing = [left for left, _ in changes[changes.index((cruising, cruising)) :]]
+        assert slowing == sorted(slowing, reverse=True)
+        assert len(slowing) > 3
+
+    run_virtual(main())
+
+
+def test_the_estop_ends_a_coast_at_once(run_virtual: RunVirtual) -> None:
+    async def main() -> None:
+        drive, motors, _ = controlled()
+        for _ in range(20):
+            drive.drive_manual(0.4, 0.4)
+            await asyncio.sleep(0.05)
+        drive.drive_manual(0.0, 0.0)
+        drive.engage_estop()
+        assert (motors.left, motors.right) == (0.0, 0.0)
+        await asyncio.sleep(0.5)
+        assert (motors.left, motors.right) == (0.0, 0.0)
+
+    run_virtual(main())

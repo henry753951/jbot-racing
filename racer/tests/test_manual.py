@@ -31,8 +31,9 @@ def test_slowing_down_ramps_both_wheels_together() -> None:
     )
 
 
-def test_a_released_stick_stops_at_once() -> None:
-    assert manual_duty(0.0, 0.0, (1.0, 1.0), 0.05) == (0.0, 0.0)
+def test_a_released_stick_slows_down_rather_than_stopping() -> None:
+    left, right = manual_duty(0.0, 0.0, (0.5, 0.5), 0.05)
+    assert left == right == pytest.approx(0.5 - FALL_PER_S * 0.05)
 
 
 def test_a_long_pause_does_not_skip_the_ramp() -> None:

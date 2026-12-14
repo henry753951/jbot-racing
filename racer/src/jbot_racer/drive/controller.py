@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import math
-import time
 from collections.abc import Callable
 from typing import Final
 
@@ -12,6 +11,10 @@ log = logging.getLogger(__name__)
 
 DEFAULT_MAX_DUTY: Final = 0.3
 DEFAULT_COMMAND_TIMEOUT_S: Final = 0.3
+
+COAST_STEP_S: Final = 0.02
+"""How often the racer slows the wheels itself after a person lets go of the stick: the
+phone sends one stop and nothing after it."""
 
 # How soon a stop that failed (an I2C error) is tried again; until one gets through the motors
 # may still run at their last duty.
@@ -54,6 +57,7 @@ class DriveController:
         # limit grows from it, so scaling does not change the ratio between the wheels.
         self._manual: tuple[float, float, float] | None = None
         self._manual_rise = RISE_PER_S
+        self._coast: asyncio.TimerHandle | None = None
 
     @property
     def applied(self) -> tuple[float, float]:
@@ -98,6 +102,7 @@ class DriveController:
             raise EstopEngagedError("the e-stop is engaged")
         if not (math.isfinite(left) and math.isfinite(right)):
             raise ValueError(f"duty must be finite, not ({left}, {right})")
+        self._stop_coasting()
         self._set(*_limit(left, right, self._max_duty))
         if self._applied == (0.0, 0.0):
             self._disarm_watchdog()
@@ -106,10 +111,13 @@ class DriveController:
 
     def drive_manual(self, left: float, right: float) -> None:
         """Apply a person's stick through the wheel calibration (`manual.manual_duty`), then
-        as `drive`, with the same errors."""
+        as `drive`, with the same errors. A released stick (0, 0) slows the wheels together
+        to a stop over a fraction of a second, every `COAST_STEP_S`, with no further command;
+        `stop`, the e-stop, the command timeout and any other command end the coast."""
         if not (math.isfinite(left) and math.isfinite(right)):
             raise ValueError(f"stick must be finite, not ({left}, {right})")
-        now = time.monotonic()
+        loop = asyncio.get_running_loop()
+        now = loop.time()
         # From rest the first command gets the longest step manual_duty credits; nothing would
         # ever move if it were credited no time at all.
         previous_left, previous_right, elapsed = 0.0, 0.0, math.inf
@@ -119,6 +127,20 @@ class DriveController:
         duty = manual_duty(left, right, (previous_left, previous_right), elapsed, self._manual_rise)
         self.drive(*duty)
         self._manual = (*duty, now)
+        if (left, right) == (0.0, 0.0) and self._applied != (0.0, 0.0):
+            self._coast = loop.call_later(COAST_STEP_S, self._coast_step)
+
+    def _coast_step(self) -> None:
+        self._coast = None
+        try:
+            self.drive_manual(0.0, 0.0)
+        except (OSError, EstopEngagedError):
+            log.exception("coasting to a stop failed; the motors are stopped")
+
+    def _stop_coasting(self) -> None:
+        if self._coast is not None:
+            self._coast.cancel()
+            self._coast = None
 
     def stop(self) -> None:
         self._halt()
@@ -133,6 +155,7 @@ class DriveController:
     def close(self) -> None:
         """Stop the motors for good: no retry is left scheduled."""
         self._disarm_watchdog()
+        self._stop_coasting()
         self._motors.stop()
         self._report(0.0, 0.0)
 
@@ -168,6 +191,7 @@ class DriveController:
 
     def _halt(self) -> None:
         self._disarm_watchdog()
+        self._stop_coasting()
         try:
             self._motors.stop()
         except BaseException:

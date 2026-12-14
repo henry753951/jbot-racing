@@ -33,7 +33,7 @@ is not on the robot. `sim` imports nothing from the racer but `hardware`.
 | ------------------------------------------- | --------------------------------------------------------- |
 | Messages, frames, run log records           | `jbot_racing_wire` (see `../wire/AGENTS.md`)              |
 | Move the motors within the safety rules     | `DriveController.drive(left, right)`; never `Motors` directly |
-| Drive from a person's stick, calibrated for this robot's wheels | `DriveController.drive_manual(left, right)`; the model is `drive/manual.py` (deadband 0.07; both wheels ramp together, rise 1.5/s, fall 4/s; a released stick stops at once) |
+| Drive from a person's stick, calibrated for this robot's wheels | `DriveController.drive_manual(left, right)`; the model is `drive/manual.py` (deadband 0.07; both wheels ramp together, rise 1.5/s, fall 4/s; a released stick coasts to a stop, the racer stepping it every `COAST_STEP_S`) |
 | Stop now / e-stop                           | `DriveController.stop()`, `engage_estop()`, `release_estop()` |
 | Know the duty the motors have               | `DriveController.applied`, or its `on_change(left, right)` |
 | Camera frames                               | `await camera.read()` on a `Camera`; one reader, the server |
