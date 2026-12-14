@@ -143,10 +143,12 @@ export class RacerClient {
 
   /**
    * Sends `message`. Returns false without sending while not connected, and for a drive
-   * while the e-stop is latched (`isEstopped`), which the racer would refuse.
+   * or manual drive while the e-stop is latched (`isEstopped`), which the racer would refuse.
    */
   send(message: ClientMessage): boolean {
-    if (message.type === "drive" && this.isEstopped) return false;
+    if ((message.type === "drive" || message.type === "manual_drive") && this.isEstopped) {
+      return false;
+    }
     if (message.type === "estop") this.#estopSent = message.engaged;
     return this.#sendNow(message);
   }

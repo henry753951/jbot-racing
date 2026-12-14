@@ -14,6 +14,17 @@ export interface Drive {
   right: number;
 }
 
+/**
+ * A person's stick, one command per wheel in [-1, 1]. The racer turns it into duty with the
+ * robot's wheel calibration (deadband, how fast a wheel may speed up), then treats it as a
+ * `Drive`.
+ */
+export interface ManualDrive {
+  type: "manual_drive";
+  left: number;
+  right: number;
+}
+
 export interface Estop {
   type: "estop";
   engaged: boolean;
@@ -71,7 +82,7 @@ export interface ErrorMessage {
   message: string;
 }
 
-export type ClientMessage = Drive | Estop | SetMaxDuty | RecordMessage | Video;
+export type ClientMessage = Drive | ManualDrive | Estop | SetMaxDuty | RecordMessage | Video;
 export type RacerMessage = Hello | State | ErrorMessage;
 
 /** What the racer accepts as a run label. */
@@ -116,6 +127,7 @@ const RACER_FIELDS: {
 export function encodeClient(message: ClientMessage): string {
   switch (message.type) {
     case "drive":
+    case "manual_drive":
       return JSON.stringify({ type: message.type, left: message.left, right: message.right });
     case "estop":
       return JSON.stringify({ type: message.type, engaged: message.engaged });

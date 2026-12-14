@@ -19,6 +19,7 @@ describe("encodeClient", () => {
   it("writes each client message with exactly the fields the racer expects", () => {
     const messages: ClientMessage[] = [
       { type: "drive", left: 0.5, right: -0.25 },
+      { type: "manual_drive", left: 0.5, right: -0.25 },
       { type: "estop", engaged: true },
       { type: "set_max_duty", max_duty: 0.4 },
       { type: "record", on: true, label: "lap_1" },
@@ -26,6 +27,7 @@ describe("encodeClient", () => {
     ];
     expect(messages.map((message) => JSON.parse(encodeClient(message)) as unknown)).toEqual([
       { type: "drive", left: 0.5, right: -0.25 },
+      { type: "manual_drive", left: 0.5, right: -0.25 },
       { type: "estop", engaged: true },
       { type: "set_max_duty", max_duty: 0.4 },
       { type: "record", on: true, label: "lap_1" },

@@ -8,8 +8,8 @@ import type { WheelDuty } from "./stick";
 const COMMAND_PERIOD_MS = 50;
 
 /**
- * While `currentDuty` is set, sends what it returns as a drive at a steady
- * rate, so a changing stick costs no render; a zero drive goes out as soon as
+ * While `currentDuty` is set, sends what it returns as a manual drive, which
+ * the racer calibrates for the wheels, at a steady rate, so a changing stick costs no render; a zero drive goes out as soon as
  * it is cleared or the caller unmounts. The racer's command timeout is the
  * backstop for a lost connection, not the way to stop.
  */
@@ -18,7 +18,7 @@ export function useDriveCommands(currentDuty: (() => WheelDuty) | null) {
   const isDriving = currentDuty !== null;
 
   const sendCurrent = useEffectEvent(() => {
-    if (currentDuty !== null) send({ type: "drive", ...currentDuty() });
+    if (currentDuty !== null) send({ type: "manual_drive", ...currentDuty() });
   });
 
   useEffect(() => {
