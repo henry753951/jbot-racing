@@ -31,6 +31,8 @@ class Gains:
     """Low-pass weight of the newest curvature, in (0, 1]."""
     unknown: float = 0.06
     """Clearance credited to ground the camera cannot see, marker sides."""
+    reach: float = 0.35
+    """How far from a dash an arc still earns dash support, marker sides; wider cuts corners."""
     half_b: float = 0.45
     """Law 1: half the wheel track, marker sides."""
     accel: float = 0.4

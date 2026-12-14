@@ -160,7 +160,7 @@ class Pilot:
         loss, back out along the last `UNDO_S` of driving (`undo`) and carry on, or end the
         run there. Raises PilotError when no frame arrives for `FRAME_TIMEOUT_S`."""
         loop = asyncio.get_running_loop()
-        voter = ArcVoter(length=gains.look, unknown=gains.unknown)
+        voter = ArcVoter(length=gains.look, unknown=gains.unknown, reach=gains.reach)
         start = loop.time()
         steps: list[Step] = []
         loss_times: list[float] = []

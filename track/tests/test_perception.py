@@ -84,3 +84,11 @@ def test_vote_refuses_other_picture_sizes(voter: ArcVoter) -> None:
 def test_draw_vote_gives_the_birds_eye_view(frame: Frames, voter: ArcVoter) -> None:
     image = frame("on_road")
     assert draw_vote(image, voter, voter.vote(image)).shape == (180, 240, 3)
+
+
+def test_a_wider_reach_takes_a_corner_no_sharper(frame: Frames) -> None:
+    hairpin = frame("hairpin")
+    tight = ArcVoter(2.0, 0.06, reach=0.35).vote(hairpin)
+    wide = ArcVoter(2.0, 0.06, reach=0.6).vote(hairpin)
+    assert wide.curvature > 0.5
+    assert abs(wide.curvature) <= abs(tight.curvature)

@@ -31,7 +31,6 @@ _ARC_STEP: Final = 0.05
 _HIT_DISTANCE: Final = 0.1
 _HIT_FROM: Final = 0.6
 _DASH_WEIGHT: Final = 1.0
-_DASH_REACH: Final = 0.35
 _MIN_DASH_PIXELS: Final = 30
 # Where the lateral offset is read: the stretch of ground just ahead of the robot.
 _NEAR: Final = (0.35, 0.9)
@@ -120,11 +119,14 @@ class ArcVoter:
     """Scores every arc of `CURVATURES`, `length` marker sides long, on one picture.
 
     `unknown` is the clearance credited to an arc's points outside the camera's view, in
-    marker sides: low makes the voter prefer arcs it can see.
+    marker sides: low makes the voter prefer arcs it can see. An arc point within `reach`
+    marker sides of a dash supports the arc, the more the closer: a wider reach lets the arc
+    cut inside a corner instead of tracing the centre line.
     """
 
-    def __init__(self, length: float, unknown: float) -> None:
+    def __init__(self, length: float, unknown: float, reach: float = 0.35) -> None:
         self.unknown = unknown
+        self.reach = reach
         self.distances = np.arange(_ARC_START, length + 1e-9, _ARC_STEP)
         xs: list[NDArray[np.float64]] = []
         zs: list[NDArray[np.float64]] = []
@@ -186,7 +188,7 @@ class ArcVoter:
         support: NDArray[np.float64] = np.zeros(len(CURVATURES))
         if int((dashes > 0).sum()) > _MIN_DASH_PIXELS:
             to_dash = _distance_to(dashes)[self.rows, self.columns]
-            close = np.clip(1 - to_dash / _DASH_REACH, 0, 1) * seen * alive
+            close = np.clip(1 - to_dash / self.reach, 0, 1) * seen * alive
             support = np.sum(close, axis=1) / steps
             scores = scores + _DASH_WEIGHT * support
         if previous is not None:
