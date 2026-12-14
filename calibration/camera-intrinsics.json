@@ -1,0 +1,308 @@
+{
+  "camera_matrix": [
+    [
+      317.6715733323568,
+      0.0,
+      306.75436766648636
+    ],
+    [
+      0.0,
+      318.8286209085711,
+      231.2126210482308
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "distortion": [
+    -0.327549758143821,
+    0.1247051692431223,
+    0.0014799050361711103,
+    0.002661150074480032,
+    -0.02297846868586713
+  ],
+  "rms_px": 0.3720925320535038,
+  "per_view_rms_px": [
+    0.29497280716896057,
+    0.3694034814834595,
+    0.36408138275146484,
+    0.38641446828842163,
+    0.3479470908641815,
+    0.3042682111263275,
+    0.35776638984680176,
+    0.3635043501853943,
+    0.3858533501625061,
+    0.45690250396728516,
+    0.4775007367134094,
+    0.34632807970046997,
+    0.5318666100502014,
+    0.3330409824848175,
+    0.3619365096092224,
+    0.38982000946998596,
+    0.35093066096305847,
+    0.37928199768066406,
+    0.30704379081726074,
+    0.3220053017139435,
+    0.2606935203075409,
+    0.38794881105422974,
+    0.3519960045814514,
+    0.39251023530960083
+  ],
+  "board_normal_span_deg": 49.521816543336705,
+  "corner_bounds_px": [
+    [
+      47.20138168334961,
+      28.416627883911133
+    ],
+    [
+      485.9884338378906,
+      432.3757629394531
+    ]
+  ],
+  "quality": "reprojection checked; inspect coverage and independent images before use",
+  "schema": 1,
+  "source": "physical JetBot camera",
+  "image_size": [
+    640,
+    480
+  ],
+  "pattern_inner_corners": [
+    9,
+    6
+  ],
+  "square_size_m": 0.025,
+  "frames": [
+    {
+      "sequence": 17897,
+      "timestamp": 1792501989.6947575,
+      "age_at_server_ms": 45.96192499957397,
+      "request_decode_ms": 30.012883944436908,
+      "sha256": "34b00ba5d6e97aae41b8a40994bdff4401e1104de345dce311fa62eeaeafc8f1",
+      "file": "frame-000.jpg"
+    },
+    {
+      "sequence": 17929,
+      "timestamp": 1792501990.7616355,
+      "age_at_server_ms": 19.81567799975892,
+      "request_decode_ms": 28.16943801008165,
+      "sha256": "ad5b6852347f557230aeeda1de29068b92dff75599a5b2c1c0b27a2b38e861be",
+      "file": "frame-001.jpg"
+    },
+    {
+      "sequence": 18024,
+      "timestamp": 1792501993.9365044,
+      "age_at_server_ms": 9.725752000122156,
+      "request_decode_ms": 72.13524379767478,
+      "sha256": "189f7dacd762f74bf143a9c1cb772af1c7f27fa99b25df9fa93a804e62935454",
+      "file": "frame-002.jpg"
+    },
+    {
+      "sequence": 3684,
+      "timestamp": 1792503110.4176557,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 8.579737999752979,
+      "file": "frame-003.jpg",
+      "sha256": "bc9d4421adf3a572a1527811fe36ede34476103bfb3a24da5287f56694f58665",
+      "sharpness": 254.3054950543616
+    },
+    {
+      "sequence": 3752,
+      "timestamp": 1792503112.686698,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 4.1663239999252255,
+      "file": "frame-004.jpg",
+      "sha256": "c057f225c77709d2478280ea679c3763b1546adcd6020fab27e078b69c89ee03",
+      "sharpness": 268.9012731321546
+    },
+    {
+      "sequence": 3844,
+      "timestamp": 1792503115.7524078,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 18.711378000261902,
+      "file": "frame-005.jpg",
+      "sha256": "3f258638f8bf67f393af1e109ebbc9a28569a86be635d0484dae1c66e430e7cb",
+      "sharpness": 293.89486468806786
+    },
+    {
+      "sequence": 4944,
+      "timestamp": 1792503152.4115882,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 8.701406000000134,
+      "file": "frame-006.jpg",
+      "sha256": "7a638c5f91d8da85becc22c3e70341afa7ffb1b2e14e26f2e10f2a43deb3a1c4",
+      "sharpness": 253.10384835687225
+    },
+    {
+      "sequence": 5071,
+      "timestamp": 1792503156.6441307,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 22.560299999895506,
+      "file": "frame-007.jpg",
+      "sha256": "3db1c36b20fd6398002be314d5a7b87fac5a6c5679d7520aff406a97ac15e113",
+      "sharpness": 279.36728224673794
+    },
+    {
+      "sequence": 5162,
+      "timestamp": 1792503159.6770654,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 22.36805699976685,
+      "file": "frame-008.jpg",
+      "sha256": "f3ed352c93e2b42524efebd202b4a6ea36178139e1b3854a87cd7e1c561680e2",
+      "sharpness": 251.2459011147393
+    },
+    {
+      "sequence": 5198,
+      "timestamp": 1792503160.8759503,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 22.084510999775375,
+      "file": "frame-009.jpg",
+      "sha256": "72440aafe447f2fe04f2f4dbe5dc0353b3e11432908bb6c7d0e88e94ae4c5af3",
+      "sharpness": 273.67464148117705
+    },
+    {
+      "sequence": 5238,
+      "timestamp": 1792503162.2084227,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 29.40401599971665,
+      "file": "frame-010.jpg",
+      "sha256": "3da0f5e145669d0124364259fe98dea80fe4f1a47755b955ef29d0f3576e58a1",
+      "sharpness": 306.43933381076386
+    },
+    {
+      "sequence": 5332,
+      "timestamp": 1792503165.3428605,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 27.107359999718028,
+      "file": "frame-011.jpg",
+      "sha256": "eb434678a2869acd56bf329ab1a5b1282a5410ed5ad0adbedb0315300a9b0bd3",
+      "sharpness": 284.04845437685634
+    },
+    {
+      "sequence": 5387,
+      "timestamp": 1792503167.1756902,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 25.940724999600207,
+      "file": "frame-012.jpg",
+      "sha256": "ff472cb4348a897bc1417fa7883e1546f2203912d06c13f63d6812e37d0f066a",
+      "sharpness": 371.259456499566
+    },
+    {
+      "sequence": 5614,
+      "timestamp": 1792503174.7399333,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 20.630682000046363,
+      "file": "frame-013.jpg",
+      "sha256": "23ace9b34695f09d9c788fd86abcf67edca86632fb3a7644bdfbd3f32c301a0e",
+      "sharpness": 330.92428440411885
+    },
+    {
+      "sequence": 5671,
+      "timestamp": 1792503176.6402209,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 3.342663999319484,
+      "file": "frame-014.jpg",
+      "sha256": "8f81779fb3c472db8e80ddfe022fb01979800bd6f285695c7086f097b58a6f75",
+      "sharpness": 322.33341834766605
+    },
+    {
+      "sequence": 5997,
+      "timestamp": 1792503187.5048857,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 9.348552000119525,
+      "file": "frame-015.jpg",
+      "sha256": "6806d603be4e29e1bf9bd273634fc19eb16c7ffab2d46ee77b0c1d4f267795cc",
+      "sharpness": 357.8635470865462
+    },
+    {
+      "sequence": 6034,
+      "timestamp": 1792503188.7383885,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 9.78663299974869,
+      "file": "frame-016.jpg",
+      "sha256": "187d4377f5479c24dad68a2a9228539fef39a7e39e13c080224cbcb263393bba",
+      "sharpness": 348.10617608235674
+    },
+    {
+      "sequence": 6072,
+      "timestamp": 1792503190.0046604,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 26.537556999755907,
+      "file": "frame-017.jpg",
+      "sha256": "ff0a1d40749ccae3fd27bf229f08b933a3f7ca96175d405e984537c2c1866261",
+      "sharpness": 317.2943941236708
+    },
+    {
+      "sequence": 6287,
+      "timestamp": 1792503197.1701727,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 3.3829770000011194,
+      "file": "frame-018.jpg",
+      "sha256": "6a59eddf064298bd80d79d6728b9c25c3fb9ec766bb65787b388eb2303097687",
+      "sharpness": 307.96409167442323
+    },
+    {
+      "sequence": 6327,
+      "timestamp": 1792503198.502369,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 5.631403000734281,
+      "file": "frame-019.jpg",
+      "sha256": "77cc6447ebf27b4b3380dbf0eb669c80bf05a0bb87d09beb655e5a7836edb5f9",
+      "sharpness": 335.8675422120731
+    },
+    {
+      "sequence": 6365,
+      "timestamp": 1792503199.7678773,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 21.85559800000192,
+      "file": "frame-020.jpg",
+      "sha256": "0188fb3c358394be5bd97c2265c17fcd1607f57a54bea69f6eaae96637b3632a",
+      "sharpness": 338.7790239874522
+    },
+    {
+      "sequence": 6492,
+      "timestamp": 1792503204.0029507,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 17.378123000526102,
+      "file": "frame-021.jpg",
+      "sha256": "e72ae813943feecb4b9853504920bc0a2065dd4148b47665d8ec116502534329",
+      "sharpness": 339.6597237133345
+    },
+    {
+      "sequence": 6546,
+      "timestamp": 1792503205.801522,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 3.0698990003656945,
+      "file": "frame-022.jpg",
+      "sha256": "ba2a3da239282817fbdf6bef1d6b899fe073fb32954cc3d7dedf076000bd2530",
+      "sharpness": 314.9689533911705
+    },
+    {
+      "sequence": 6619,
+      "timestamp": 1792503208.234818,
+      "timestamp_source": "host capture callback; not sensor exposure",
+      "age_ms": 12.692570000581327,
+      "file": "frame-023.jpg",
+      "sha256": "90c5ed7846ccb57ad76b9ab0026ab5c301944fc8ddb66e1978097d720ca3acdf",
+      "sharpness": 317.4521573544714
+    }
+  ],
+  "camera_model": "pinhole",
+  "distortion_order": [
+    "k1",
+    "k2",
+    "p1",
+    "p2",
+    "k3"
+  ],
+  "corner_detection": "SB subpixel with spacing-adaptive classic fallback",
+  "body_extrinsics": null,
+  "slam_metric_alignment": null,
+  "note": "Board calibration gives intrinsics. It does not establish robot extrinsics or monocular SLAM scale.",
+  "square_size_source": "nominal printed PDF; user chose approximate size",
+  "metric_board_size_verified": false,
+  "validated_for_navigation": false,
+  "capture_configuration": null,
+  "calibration_id": "d2d95ed94142707aad4b22d24905bd035ca2f799d42b6da8fa733534ed346a2a"
+}

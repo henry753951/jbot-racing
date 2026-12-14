@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "profile_id": "jetbot-640x480-neutral-board-preview-v1",
+  "image_size": [
+    640,
+    480
+  ],
+  "coefficients": [
+    [
+      0.021053981251784086,
+      -0.052388312362218054
+    ],
+    [
+      0.2404500192767264,
+      0.46282794403171373
+    ]
+  ],
+  "model": "log_channel_over_green = offset + slope * normalized_radius_squared",
+  "gain_limits": [
+    0.75,
+    1.3
+  ],
+  "radius_squared_limit": 0.75,
+  "strength": 0.8,
+  "sharpen_amount": 0.45,
+  "samples": 480,
+  "manifest_sha256": "ed428c074151ffac5dc2acbbe053ed89e0f74276ba82ddd4607bdba2c7db16aa",
+  "opencv_version": "5.0.0",
+  "heldout_log_ratio_rms_before": 0.16162891596526713,
+  "heldout_model_log_ratio_rms_after": 0.05289438213923717,
+  "source": "White cells from physical checkerboard captures; empirical preview compensation",
+  "note": "Not an ISP or colorimetric calibration. Fit metric uses the full model; the preview applies weaker, bounded gains and highlight protection."
+}

@@ -1,0 +1,111 @@
+[project]
+name = "jbot-racer"
+version = "0.1.0"
+description = "JBot Racing on-robot server: camera, motors, drive safety, recorder and dashboard files."
+requires-python = ">=3.12"
+# Runs on the JetBot: every dependency must ship a manylinux2014_aarch64 wheel or be pure
+# Python (see AGENTS.md, "Platform constraint").
+dependencies = [
+    "jbot-racing-wire",
+    "numpy>=2.3",
+    "opencv-python-headless>=4.12",
+    "smbus2>=0.6.1",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+jbot-racer = "jbot_racer.cli:main"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    # The simulated camera only; a laptop tool, so it stays off the robot.
+    "pillow>=12.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17.7",
+]
+
+[tool.uv.sources]
+jbot-racing-wire = { path = "../wire", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jbot_racer"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "BLE", "C4", "SIM", "RET", "PIE", "PTH",
+    "PT", "ASYNC", "RUF",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["jbot_racer", "jbot_racing_wire"]
+
+[tool.pyright]
+include = ["src", "tests"]
+strict = ["src"]
+pythonVersion = "3.12"
+extraPaths = ["src"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+
+[tool.importlinter]
+root_packages = ["jbot_racer"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "cli wires the server; the server uses the recorder, the drive and the static files; hardware at the bottom"
+type = "layers"
+layers = [
+    "jbot_racer.cli",
+    "jbot_racer.server",
+    "jbot_racer.recorder | jbot_racer.drive | jbot_racer.static | jbot_racer.correction",
+    "jbot_racer.hardware",
+]
+
+[[tool.importlinter.contracts]]
+name = "drive and hardware never touch the network: safety must hold with every client gone"
+type = "forbidden"
+source_modules = ["jbot_racer.drive", "jbot_racer.hardware"]
+forbidden_modules = ["websockets", "jbot_racer.server"]
+
+[[tool.importlinter.contracts]]
+name = "only the cli imports the simulation, so Pillow never ships to the robot"
+type = "forbidden"
+source_modules = [
+    "jbot_racer.server",
+    "jbot_racer.static",
+    "jbot_racer.recorder",
+    "jbot_racer.drive",
+    "jbot_racer.hardware",
+    "jbot_racer.correction",
+]
+forbidden_modules = ["jbot_racer.sim"]
+
+[[tool.importlinter.contracts]]
+name = "the simulation stands in for hardware only"
+type = "forbidden"
+source_modules = ["jbot_racer.sim"]
+forbidden_modules = [
+    "jbot_racer.cli",
+    "jbot_racer.server",
+    "jbot_racer.recorder",
+    "jbot_racer.drive",
+    "jbot_racer.static",
+    "websockets",
+]
