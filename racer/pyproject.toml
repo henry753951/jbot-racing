@@ -74,7 +74,7 @@ type = "layers"
 layers = [
     "jbot_racer.cli",
     "jbot_racer.server",
-    "jbot_racer.recorder | jbot_racer.drive | jbot_racer.static | jbot_racer.correction",
+    "jbot_racer.recorder | jbot_racer.drive | jbot_racer.static | jbot_racer.correction | jbot_racer.pilot",
     "jbot_racer.hardware",
 ]
 

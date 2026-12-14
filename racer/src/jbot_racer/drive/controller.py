@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable
 from typing import Final
 
-from jbot_racer.drive.manual import manual_duty
+from jbot_racer.drive.manual import RISE_PER_S, RISE_RANGE, manual_duty
 from jbot_racer.hardware import Motors
 
 log = logging.getLogger(__name__)
@@ -53,6 +53,7 @@ class DriveController:
         # The last manual duty before max_duty scaled it, and when it was asked for: the rise
         # limit grows from it, so scaling does not change the ratio between the wheels.
         self._manual: tuple[float, float, float] | None = None
+        self._manual_rise = RISE_PER_S
 
     @property
     def applied(self) -> tuple[float, float]:
@@ -76,6 +77,18 @@ class DriveController:
         self._max_duty = _valid_max_duty(max_duty)
         if max(map(abs, self._applied)) > self._max_duty:
             self._set(*_limit(*self._applied, self._max_duty))
+
+    @property
+    def manual_rise(self) -> float:
+        return self._manual_rise
+
+    def set_manual_rise(self, per_s: float) -> None:
+        """How fast either wheel may speed up under `drive_manual`, duty per second. Raises
+        ValueError outside `RISE_RANGE`."""
+        low, high = RISE_RANGE
+        if not low <= per_s <= high:
+            raise ValueError(f"wheel ramp must be in [{low:g}, {high:g}] per second, not {per_s}")
+        self._manual_rise = per_s
 
     def drive(self, left: float, right: float) -> None:
         """Apply wheel duty until the next call or the command timeout. Raises
@@ -104,8 +117,8 @@ class DriveController:
             previous_left, previous_right, since = self._manual
             elapsed = now - since
         duty = (
-            manual_duty(left, previous_left, elapsed),
-            manual_duty(right, previous_right, elapsed),
+            manual_duty(left, previous_left, elapsed, self._manual_rise),
+            manual_duty(right, previous_right, elapsed, self._manual_rise),
         )
         self.drive(*duty)
         self._manual = (*duty, now)

@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -10,6 +11,7 @@ from websockets.asyncio.client import ClientConnection, connect
 
 from jbot_racer.drive import DriveController
 from jbot_racer.hardware import SimulatedMotors
+from jbot_racer.pilot import PilotLauncher
 from jbot_racer.recorder import Recorder
 from jbot_racer.server import RacerServer
 from jbot_racer.static import StaticFiles
@@ -32,6 +34,7 @@ from jbot_racing_wire import (
     PoseRecord,
     RacerMessage,
     Record,
+    SetManualRise,
     SetMaxDuty,
     State,
     Video,
@@ -40,6 +43,10 @@ from jbot_racing_wire import (
     encode_client,
     read_run,
 )
+
+FAKE_PILOT = Path(__file__).with_name("fake_pilot.py")
+PRESETS = Path(__file__).with_name("presets.json")
+"""Presets for the fake pilot: "laps" finishes, "forever" runs until stopped, "crash" fails."""
 
 
 class FakeCamera:
@@ -95,6 +102,7 @@ async def racer(
         camera=camera,
         drive=drive,
         recorder=recorder,
+        pilot=PilotLauncher([sys.executable, str(FAKE_PILOT)], PRESETS),
         dashboard=StaticFiles(dashboard_dir or tmp_path / "no-dashboard"),
         host="127.0.0.1",
         port=0,
@@ -213,6 +221,19 @@ async def test_manual_drive_goes_through_the_wheel_calibration(tmp_path: Path) -
             await asyncio.sleep(0.05)
         # Raw duty 0.02 would leave the right wheel stalled in the deadband.
         assert (robot.motors.left, robot.motors.right) == pytest.approx((0.17, 0.09))
+
+
+async def test_a_slower_wheel_ramp_keeps_the_stick_from_jumping(tmp_path: Path) -> None:
+    async with racer(tmp_path, command_timeout_s=0.5) as robot, robot.client() as client:
+        await send(client, SetManualRise(0.2))
+        for _ in range(5):
+            await send(client, ManualDrive(1.0, 1.0))
+            await asyncio.sleep(0.05)
+        # About 0.25 s at 0.2 per second is under 0.1 above the deadband; at the default 1.5
+        # per second the wheel would be at max_duty, 0.3.
+        assert robot.motors.left < 0.07 + 0.1
+        await send(client, SetManualRise(50.0))
+        assert "wheel ramp" in (await receive(client, Error)).message
 
 
 async def test_motors_stop_when_the_driving_client_disconnects(tmp_path: Path) -> None:

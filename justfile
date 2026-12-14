@@ -24,12 +24,12 @@ dashboard-dev:
 racer-dev *args:
     cd racer && uv run jbot-racer --sim {{args}}
 
-# Build the dashboard, copy it with wire/, racer/ and calibration/ to a JetBot and install them, e.g. `just racer-deploy jetbot@192.168.0.162`; a racer running as the service restarts on the new code.
+# Build the dashboard, copy it with wire/, racer/, calibration/ and the onboard pilot (station/, track/; track/runs stays) to a JetBot and install them, e.g. `just racer-deploy jetbot@192.168.0.162`; a racer running as the service restarts on the new code.
 racer-deploy host: dashboard-build
     ssh {{host}} 'mkdir -p jbot-racing/dashboard'
-    rsync -az --delete --exclude .venv --exclude __pycache__ --exclude '.*_cache' --exclude var wire racer calibration {{host}}:jbot-racing/
+    rsync -az --delete --exclude .venv --exclude __pycache__ --exclude '.*_cache' --exclude .DS_Store --exclude var --exclude runs wire racer calibration station track {{host}}:jbot-racing/
     rsync -az --delete dashboard/dist/ {{host}}:jbot-racing/dashboard/dist/
-    ssh {{host}} 'export PATH="$HOME/.local/bin:$PATH" && cd jbot-racing/racer && uv sync --no-dev --locked && if systemctl --user cat jbot-racer > /dev/null 2>&1; then systemctl --user try-restart jbot-racer; fi'
+    ssh {{host}} 'export PATH="$HOME/.local/bin:$PATH" && (cd jbot-racing/track && uv sync --no-dev --locked) && cd jbot-racing/racer && uv sync --no-dev --locked && if systemctl --user cat jbot-racer > /dev/null 2>&1; then systemctl --user try-restart jbot-racer; fi'
 
 # Make the racer a service on a JetBot that starts on boot and after a crash, with these options, e.g. `just racer-install jetbot@IP --max-duty 0.6`. Once, after the first racer-deploy.
 racer-install host *args:

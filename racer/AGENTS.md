@@ -15,12 +15,13 @@ gone. Python 3.12 managed by uv. Read the root `AGENTS.md` first.
 | `src/jbot_racer/recorder.py`    | `Recorder`: runs on disk in the `jbot_racing_wire.runlog` format, written on one thread per run |
 | `src/jbot_racer/correction.py`  | `CameraCorrection` (undistortion and pink-cast compensation from `../calibration/`), `CorrectedCamera` (a `Camera` that applies it on a worker thread) |
 | `src/jbot_racer/static.py`      | `StaticFiles`: the built dashboard's files, path-checked, read off the event loop |
-| `src/jbot_racer/server.py`      | `RacerServer`: the WebSocket at `/ws`, video fan-out, `State` at 10 Hz, phone samples into the recorder, the dashboard through `process_request` |
+| `src/jbot_racer/server.py`      | `RacerServer`: the WebSocket at `/ws`, video fan-out, `State` at 10 Hz, phone samples into the recorder, runs from `StartRun` (presets after `Hello`, `RunStatus` passed on to every client, stopped by `StopRun`, the e-stop or the starting client leaving), the dashboard through `process_request` |
+| `src/jbot_racer/pilot.py`       | `PilotLauncher`: the onboard pilot (`../track`'s `jbot-track race`) as a child process, one at a time; its presets from `presets.json` |
 | `src/jbot_racer/cli.py`         | Composition root and `jbot-racer` CLI; the only place that wires modules |
 | `src/jbot_racer/sim/`           | Dev-only stand-ins: `SimulatedCamera` (Pillow)                          |
 
 Dependency rule, enforced by import-linter (`uv run lint-imports`): `cli` on
-top, then `server`, then `recorder`, `drive`, `static` and `correction` side by side, with
+top, then `server`, then `recorder`, `drive`, `static`, `correction` and `pilot` side by side, with
 `hardware` at the bottom. `drive` and `hardware` never import `websockets` or
 `server`: the safety rules must not depend on the network. Only `cli` imports
 `sim`, and only in its `--sim` branch, because Pillow is a dev dependency that
@@ -37,6 +38,8 @@ is not on the robot. `sim` imports nothing from the racer but `hardware`.
 | Know the duty the motors have               | `DriveController.applied`, or its `on_change(left, right)` |
 | Camera frames                               | `await camera.read()` on a `Camera`; one reader, the server |
 | Split a `multipartmux` byte stream          | `MultipartParser.feed(chunk)` in `hardware/gst_camera.py` |
+| Start the onboard pilot for a client        | `StartRun` over the wire; in code `PilotLauncher.start(url, run, preset, laps, record)`. The pilot is an ordinary wire client, so the command timeout, `max_duty` and the e-stop hold for it too. `--pilot-dir` (default `../track`) says where it lives |
+| Let a person soften the stick's wheel ramp  | `SetManualRise(per_s)` / `DriveController.set_manual_rise`; `RISE_RANGE` in `drive/manual.py` |
 | Record a run                                | `Recorder.start(label, duty)`, `add_frame`, `add_drive`, `stop()` |
 | Record a phone sample (`Imu`, `Pose`, `Marker`) | `Recorder.add_phone(phone_record(sample, time.time()))`; the server does this for every connection while recording and drops samples while idle, without an Error. Samples never reach the drive |
 | Undistort or colour-correct a camera picture | `CameraCorrection.apply(bgr)`; `camera_matrix` is the corrected picture's pinhole matrix |

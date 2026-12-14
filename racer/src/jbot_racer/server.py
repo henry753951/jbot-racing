@@ -2,6 +2,7 @@ import asyncio
 import logging
 import time
 from collections import deque
+from dataclasses import replace
 from types import TracebackType
 from typing import Final, Self
 from urllib.parse import urlsplit
@@ -13,9 +14,11 @@ from websockets.http11 import Request, Response
 
 from jbot_racer.drive import DriveController, EstopEngagedError
 from jbot_racer.hardware import Camera
+from jbot_racer.pilot import PilotError, PilotLauncher
 from jbot_racer.recorder import Recorder, RecordingError
 from jbot_racer.static import StaticFiles
 from jbot_racing_wire import (
+    RUN_PHASES,
     WS_PATH,
     ClientMessage,
     Drive,
@@ -28,8 +31,12 @@ from jbot_racing_wire import (
     Marker,
     Pose,
     Record,
+    RunStatus,
+    SetManualRise,
     SetMaxDuty,
+    StartRun,
     State,
+    StopRun,
     Video,
     decode_client,
     encode_frame,
@@ -41,6 +48,7 @@ log = logging.getLogger(__name__)
 
 STATE_INTERVAL_S: Final = 0.1
 _FPS_WINDOW_S: Final = 1.0
+_FINAL_PHASES: Final = frozenset(RUN_PHASES[-3:])
 
 
 class _Client:
@@ -84,6 +92,7 @@ class RacerServer:
         camera: Camera,
         drive: DriveController,
         recorder: Recorder,
+        pilot: PilotLauncher,
         dashboard: StaticFiles,
         host: str,
         port: int,
@@ -92,6 +101,11 @@ class RacerServer:
         self._camera = camera
         self._drive = drive
         self._recorder = recorder
+        self._pilot = pilot
+        self._run: RunStatus | None = None
+        self._run_owner: _Client | None = None
+        self._run_stopped_because: str | None = None
+        self._run_watch: asyncio.Task[None] | None = None
         self._host = host
         self._port = port
         self._dashboard = dashboard
@@ -126,6 +140,9 @@ class RacerServer:
         assert self._server is not None
         try:
             self._drive.stop()
+            await self._pilot.stop()
+            if self._run_watch is not None:
+                await asyncio.gather(self._run_watch, return_exceptions=True)
         finally:
             self._server.close()
             for task in self._tasks:
@@ -165,6 +182,10 @@ class RacerServer:
                     )
                 )
             )
+            for preset in self._pilot.presets():
+                await connection.send(encode_racer(preset))
+            if self._run is not None:
+                await connection.send(encode_racer(self._run))
             async for text in connection:
                 refusal = await self._apply(client, text)
                 if refusal is not None:
@@ -178,6 +199,8 @@ class RacerServer:
             if self._driver is client:
                 self._driver = None
                 self._drive.stop()
+            if self._run_owner is client and self._pilot.running:
+                await self._stop_run("the phone that started the run disconnected")
 
     async def _apply(self, client: _Client, text: str | bytes) -> str | None:
         """Carry out one client message; the reason it was refused, or None."""
@@ -188,15 +211,21 @@ class RacerServer:
                     self._driver = client
                     self._drive.drive(left, right)
                 case ManualDrive(left, right):
+                    if self._pilot.running:
+                        return "a run is driving; stop it first"
                     self._driver = client
                     self._drive.drive_manual(left, right)
                 case Estop(engaged):
                     if engaged:
                         self._drive.engage_estop()
+                        if self._pilot.running:
+                            await self._stop_run("e-stop")
                     else:
                         self._drive.release_estop()
                 case SetMaxDuty(max_duty):
                     self._drive.set_max_duty(max_duty)
+                case SetManualRise(per_s):
+                    self._drive.set_manual_rise(per_s)
                 case Record(on, label):
                     if on:
                         await self._recorder.start(label, self._drive.applied)
@@ -204,15 +233,78 @@ class RacerServer:
                         await self._recorder.stop()
                 case Video(on):
                     client.video = on
+                case StartRun(preset, laps, record):
+                    await self._start_run(client, preset, laps, record)
+                case StopRun():
+                    if self._pilot.running:
+                        await self._stop_run("stopped on request")
+                case RunStatus():
+                    # Only the pilot of the run that is going reports on it.
+                    if (
+                        self._pilot.running
+                        and self._run is not None
+                        and message.run == self._run.run
+                    ):
+                        self._publish(message)
                 case Imu() | Pose() | Marker():
                     # A phone streams whether or not anyone records; idle samples are dropped.
                     if self._recorder.name is not None:
                         self._recorder.add_phone(phone_record(message, time.time()))
-        except (ValueError, EstopEngagedError, RecordingError) as error:
+        except (ValueError, EstopEngagedError, RecordingError, PilotError) as error:
             return str(error)
         except OSError as error:
             return f"motors: {error}"
         return None
+
+    async def _start_run(self, client: _Client, preset: str, laps: int, record: bool) -> None:
+        if self._drive.estopped:
+            raise PilotError("release the e-stop first")
+        run = f"{time.strftime('%H%M%S')}-{preset}"
+        await self._pilot.start(f"ws://127.0.0.1:{self.port}{WS_PATH}", run, preset, laps, record)
+        self._run_owner = client
+        self._run_stopped_because = None
+        self._publish(
+            RunStatus(
+                run=run,
+                preset=preset,
+                phase="starting",
+                message="starting the pilot",
+                laps=laps,
+                lap=0,
+                losses=0,
+                elapsed_s=0.0,
+                last_lap_s=0.0,
+                best_lap_s=0.0,
+                start_line=False,
+                curvature=0.0,
+                quality=0.0,
+            )
+        )
+        self._run_watch = asyncio.create_task(self._watch_run())
+
+    async def _stop_run(self, because: str) -> None:
+        self._run_stopped_because = because
+        await self._pilot.stop()
+
+    async def _watch_run(self) -> None:
+        """When the pilot exits, stop the motors and make sure the run ends in a final
+        phase: the pilot's own, or stopped or failed with the reason."""
+        code, last_error = await self._pilot.wait()
+        self._drive.stop()
+        self._run_owner = None
+        run = self._run
+        if run is None or run.phase in _FINAL_PHASES:
+            return
+        because = self._run_stopped_because
+        if because is not None:
+            self._publish(replace(run, phase="stopped", message=because))
+        else:
+            reason = last_error or f"the pilot exited with code {code}"
+            self._publish(replace(run, phase="failed", message=reason))
+
+    def _publish(self, status: RunStatus) -> None:
+        self._run = status
+        broadcast([client.connection for client in self._clients], encode_racer(status))
 
     async def _read_camera(self) -> None:
         loop = asyncio.get_running_loop()

@@ -21,6 +21,7 @@ from jbot_racer.hardware import (
     open_gst_camera,
     open_motor_hat,
 )
+from jbot_racer.pilot import PilotLauncher
 from jbot_racer.recorder import Recorder
 from jbot_racer.server import RacerServer
 from jbot_racer.static import StaticFiles
@@ -97,6 +98,10 @@ async def _serve(
                 camera=camera,
                 drive=drive,
                 recorder=recorder,
+                pilot=PilotLauncher(
+                    [str(args.pilot_dir / ".venv/bin/jbot-track")],
+                    args.pilot_dir / "presets.json",
+                ),
                 dashboard=dashboard,
                 host=args.host,
                 port=args.port,
@@ -137,6 +142,13 @@ def main() -> None:
         type=Path,
         default=Path("../dashboard/dist"),
         help="the built dashboard, served at / (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--pilot-dir",
+        type=Path,
+        default=Path("../track"),
+        help="the track package with its .venv and presets.json; StartRun runs its "
+        "jbot-track race (default: %(default)s)",
     )
     camera = parser.add_argument_group("camera (ignored with --sim except size and rate)")
     camera.add_argument("--sensor-id", type=int, default=0)
