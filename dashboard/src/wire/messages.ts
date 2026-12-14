@@ -1,0 +1,181 @@
+/**
+ * The racer's JSON messages, mirrored by hand from `wire/src/jbot_racing_wire/messages.py`
+ * and `codec.py`. This directory is the one place in the dashboard that copies `wire/`: a
+ * change there updates it and its tests in the same PR. Python's `Record` and `Error` are
+ * `RecordMessage` and `ErrorMessage` here, so they do not shadow the TypeScript globals.
+ */
+
+export const WS_PATH = "/ws";
+
+/** Wheel duty in [-1, 1]; positive drives forward. The racer clamps it to `max_duty`. */
+export interface Drive {
+  type: "drive";
+  left: number;
+  right: number;
+}
+
+export interface Estop {
+  type: "estop";
+  engaged: boolean;
+}
+
+/** New duty limit in (0, 1]. */
+export interface SetMaxDuty {
+  type: "set_max_duty";
+  max_duty: number;
+}
+
+/** Start (`on`) or stop a run; `label` must match `RUN_LABEL`. */
+export interface RecordMessage {
+  type: "record";
+  on: boolean;
+  label: string;
+}
+
+/** Start or stop camera frames on this connection. Off until asked for. */
+export interface Video {
+  type: "video";
+  on: boolean;
+}
+
+/** Once per connection. `camera_fps` is the configured rate. */
+export interface Hello {
+  type: "hello";
+  name: string;
+  camera_width: number;
+  camera_height: number;
+  camera_fps: number;
+  command_timeout_s: number;
+}
+
+/**
+ * At 10 Hz. `t` is the robot's Unix time in seconds; `left`/`right` are the duty the motors
+ * have now, after the safety rules; `recording` is the current run's name; `camera_fps` is
+ * measured, 0 while the camera delivers nothing.
+ */
+export interface State {
+  type: "state";
+  t: number;
+  left: number;
+  right: number;
+  estopped: boolean;
+  max_duty: number;
+  recording: string | null;
+  recorded_frames: number;
+  camera_fps: number;
+}
+
+/** A request the racer refused, and why. */
+export interface ErrorMessage {
+  type: "error";
+  message: string;
+}
+
+export type ClientMessage = Drive | Estop | SetMaxDuty | RecordMessage | Video;
+export type RacerMessage = Hello | State | ErrorMessage;
+
+/** What the racer accepts as a run label. */
+export const RUN_LABEL = /^[a-z0-9_-]{1,40}$/;
+
+/** Text or a frame that is not a valid message of the expected kind. */
+export class WireError extends Error {
+  override readonly name = "WireError";
+}
+
+type FieldKind = "str" | "int" | "float" | "bool" | "str?";
+
+const RACER_FIELDS: {
+  readonly [Type in RacerMessage["type"]]: Readonly<
+    Record<Exclude<keyof Extract<RacerMessage, { type: Type }>, "type">, FieldKind>
+  >;
+} = {
+  hello: {
+    name: "str",
+    camera_width: "int",
+    camera_height: "int",
+    camera_fps: "int",
+    command_timeout_s: "float",
+  },
+  state: {
+    t: "float",
+    left: "float",
+    right: "float",
+    estopped: "bool",
+    max_duty: "float",
+    recording: "str?",
+    recorded_frames: "int",
+    camera_fps: "float",
+  },
+  error: { message: "str" },
+};
+
+/**
+ * One JSON object carrying exactly the message's fields: the racer refuses missing or
+ * extra ones, so fields are picked by name rather than spreading the argument.
+ */
+export function encodeClient(message: ClientMessage): string {
+  switch (message.type) {
+    case "drive":
+      return JSON.stringify({ type: message.type, left: message.left, right: message.right });
+    case "estop":
+      return JSON.stringify({ type: message.type, engaged: message.engaged });
+    case "set_max_duty":
+      return JSON.stringify({ type: message.type, max_duty: message.max_duty });
+    case "record":
+      return JSON.stringify({ type: message.type, on: message.on, label: message.label });
+    case "video":
+      return JSON.stringify({ type: message.type, on: message.on });
+  }
+}
+
+function isValid(value: unknown, kind: FieldKind): boolean {
+  switch (kind) {
+    case "str":
+      return typeof value === "string";
+    case "str?":
+      return value === null || typeof value === "string";
+    case "bool":
+      return typeof value === "boolean";
+    case "int":
+      return Number.isInteger(value);
+    case "float":
+      return typeof value === "number" && Number.isFinite(value);
+  }
+}
+
+/**
+ * The racer message `text` encodes. Throws WireError unless it names a racer message type
+ * and carries exactly its fields with the right JSON types, as the Python decoder does.
+ * JSON cannot tell `1.0` from `1` once parsed, so an int field also accepts `1.0`.
+ */
+export function decodeRacer(text: string): RacerMessage {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new WireError(`not JSON: ${String(error)}`);
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new WireError("not a JSON object");
+  }
+  const { type, ...body } = raw as Record<string, unknown>;
+  if (typeof type !== "string" || !Object.hasOwn(RACER_FIELDS, type)) {
+    throw new WireError(
+      typeof type === "string" ? `unknown type "${type}"` : "type missing or not a string",
+    );
+  }
+  const fields: Record<string, FieldKind> = RACER_FIELDS[type as RacerMessage["type"]];
+  const expected = Object.keys(fields).sort();
+  const received = Object.keys(body).sort();
+  if (expected.join() !== received.join()) {
+    throw new WireError(
+      `${type}: expected fields ${expected.join(", ")}, got ${received.join(", ")}`,
+    );
+  }
+  for (const [name, kind] of Object.entries(fields)) {
+    if (!isValid(body[name], kind)) {
+      throw new WireError(`${type}.${name}: ${JSON.stringify(body[name])} is not a valid ${kind}`);
+    }
+  }
+  return { type, ...body } as RacerMessage;
+}

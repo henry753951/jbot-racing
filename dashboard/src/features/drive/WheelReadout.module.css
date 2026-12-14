@@ -1,0 +1,34 @@
+.wheel {
+  min-width: 56px;
+}
+
+.track {
+  position: relative;
+  width: 12px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-background-muted);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border);
+}
+
+/* The zero line. */
+.track::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: var(--border-width) solid var(--color-border-emphasized);
+}
+
+.fill {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--color-icon-blue);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fill {
+    transition: height var(--duration-fast) linear;
+  }
+}

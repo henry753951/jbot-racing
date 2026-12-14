@@ -1,0 +1,26 @@
+/* The safety control is the one solid red button on the page: Astryx's
+   destructive variant is a soft tint meant for confirm-and-delete actions and
+   reads as disabled at a glance. Disabled keeps the design system's look. */
+.stop:not(:disabled, [aria-disabled="true"]),
+.latched {
+  background-color: var(--color-error);
+  color: var(--color-on-error);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Latched: the same red, with the way out spelled on it, so the e-stop reads
+   as a state that stays until someone releases it. */
+.release {
+  margin-inline-start: var(--spacing-2);
+  padding-inline-start: var(--spacing-2);
+  border-inline-start: var(--border-width) solid currentColor;
+  font-weight: var(--font-weight-normal);
+}
+
+/* On a phone the bar is short of room: keep the state, since nothing else in
+   the bar says the robot is e-stopped; pressing it still opens the release. */
+@media (max-width: 480px) {
+  .release {
+    display: none;
+  }
+}
