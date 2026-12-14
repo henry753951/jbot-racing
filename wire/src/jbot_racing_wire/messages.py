@@ -17,6 +17,16 @@ class Drive:
 
 
 @dataclass(frozen=True, slots=True)
+class ManualDrive:
+    """A person's stick, one command per wheel in [-1, 1]; positive drives forward. The racer
+    turns it into duty with the robot's wheel calibration (deadband, how fast a wheel may speed
+    up), then treats it as a Drive. The phone and the dashboard send it; pilots send Drive."""
+
+    left: float
+    right: float
+
+
+@dataclass(frozen=True, slots=True)
 class Estop:
     """Engage or release the e-stop latch. While engaged nothing moves the motors."""
 
@@ -138,11 +148,12 @@ class Error:
 
 
 type PhoneSample = Imu | Pose | Marker
-type ClientMessage = Drive | Estop | SetMaxDuty | Record | Video | PhoneSample
+type ClientMessage = Drive | ManualDrive | Estop | SetMaxDuty | Record | Video | PhoneSample
 type RacerMessage = Hello | State | Error
 
 _CLIENT: Final[dict[str, type]] = {
     "drive": Drive,
+    "manual_drive": ManualDrive,
     "estop": Estop,
     "set_max_duty": SetMaxDuty,
     "record": Record,

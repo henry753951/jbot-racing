@@ -10,6 +10,7 @@ from jbot_racing_wire import (
     FrameRecord,
     Imu,
     ImuRecord,
+    ManualDrive,
     Marker,
     Pose,
     RunMeta,
@@ -30,6 +31,13 @@ from jbot_racing_wire import (
 
 def test_client_message_round_trips() -> None:
     assert decode_client(encode_client(Drive(0.25, -0.5))) == Drive(0.25, -0.5)
+
+
+def test_manual_drive_is_its_own_message() -> None:
+    assert encode_client(ManualDrive(0.25, -0.5)) == (
+        '{"type":"manual_drive","left":0.25,"right":-0.5}'
+    )
+    assert decode_client(encode_client(ManualDrive(0.25, -0.5))) == ManualDrive(0.25, -0.5)
 
 
 def test_racer_message_round_trips_with_optional_field() -> None:
