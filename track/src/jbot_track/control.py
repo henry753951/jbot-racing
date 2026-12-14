@@ -51,6 +51,12 @@ class Gains:
     """Law 0: |curvature| from which `boost` is gone, 1 / marker side; positive."""
     law: int = 0
     """0: base minus slow; 1: kinematic. See `steer`."""
+    speed_rise: float = math.inf
+    """Law 0: how fast the forward command may grow, per second. The wheel difference keeps
+    its ratio to it, so the robot drives the curve it was steered to at whatever speed."""
+    speed_fall: float = math.inf
+    """Law 0: how fast the forward command may shrink, per second. Steering is never
+    limited by either."""
     left_deadband: float = DEADBAND
     """Duty at which the left wheel starts to move the robot; its commands are measured from
     it. Measured on the tape tyres, the wheels differ by up to 0.04, half a slow command."""
@@ -75,15 +81,17 @@ def compensate(command: float, deadband: float = DEADBAND) -> float:
     return magnitude if command > 0 else -magnitude
 
 
-def base_minus_law(gains: Gains, curvature: float) -> Command:
+def base_minus_law(gains: Gains, curvature: float, speed: float | None = None) -> Command:
     """Law 0, the one that works: forward `base - slow * |k|`, never negative, plus `boost`
     on a straight, and the wheels `steer * k` apart. The boost widens that difference in
-    proportion, so the robot drives the same curve faster, not a straighter one. The inner
+    proportion, so the robot drives the same curve faster, not a straighter one; so does a
+    `speed` given instead of the law's own, which `command_for` ramps. The inner
     wheel stops rather than turns backwards, so the tightest turn pivots on it: past zero,
     `compensate` would flip it from +DEADBAND to -DEADBAND."""
     cornering = max(0.0, gains.base - gains.slow * abs(curvature))
     straightness = max(0.0, 1.0 - abs(curvature) / gains.straight)
-    speed = cornering + gains.boost * straightness
+    if speed is None:
+        speed = cornering + gains.boost * straightness
     difference = gains.steer * curvature * (speed / cornering if cornering > 0 else 1.0)
     return Command(
         compensate(max(0.0, speed + difference), gains.left_deadband),
@@ -121,6 +129,12 @@ def command_for(
     first command after a start or a stop ramps up from the deadband."""
     if gains.law == 0:
         wanted = base_minus_law(gains, curvature)
+        if previous is not None:
+            ramped = _ramped(
+                wanted.speed, previous.speed, gains.speed_rise, gains.speed_fall, elapsed
+            )
+            if ramped != wanted.speed:
+                wanted = base_minus_law(gains, curvature, ramped)
     elif gains.law == 1:
         wanted = kinematic_law(gains, curvature, previous, elapsed)
     else:
@@ -132,6 +146,12 @@ def command_for(
     left = _rise_limited(wanted.left, left_previous, most, gains.left_deadband)
     right = _rise_limited(wanted.right, right_previous, most, gains.right_deadband)
     return Command(left, right, wanted.speed)
+
+
+def _ramped(wanted: float, previous: float, rise: float, fall: float, elapsed: float) -> float:
+    if wanted > previous:
+        return wanted if math.isinf(rise) else min(wanted, previous + rise * elapsed)
+    return wanted if math.isinf(fall) else max(wanted, previous - fall * elapsed)
 
 
 def _rise_limited(wanted: float, previous: float, most: float, deadband: float) -> float:

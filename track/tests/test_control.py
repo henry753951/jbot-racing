@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from jbot_track.control import (
@@ -122,3 +124,17 @@ def test_each_wheel_starts_from_its_own_deadband() -> None:
     gains = Gains(left_deadband=0.13, right_deadband=0.09)
     straight = base_minus_law(gains, 0.0)
     assert straight.left - straight.right == pytest.approx(0.04)
+
+
+def test_the_forward_command_ramps_but_the_steering_does_not() -> None:
+    gains = Gains(base=0.15, slow=0.05, steer=0.05, speed_rise=0.3, speed_fall=1.0, rise=math.inf)
+    straight = base_minus_law(gains, 0.0)
+    braking = command_for(gains, 2.0, straight, 0.02)
+    assert braking.speed == pytest.approx(0.15 - 1.0 * 0.02)
+    assert braking.left - braking.right == pytest.approx(
+        base_minus_law(gains, 2.0, braking.speed).left
+        - base_minus_law(gains, 2.0, braking.speed).right
+    )
+    slowed = base_minus_law(gains, 2.0)
+    accelerating = command_for(gains, 0.0, slowed, 0.1)
+    assert accelerating.speed == pytest.approx(slowed.speed + 0.3 * 0.1)
