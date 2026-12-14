@@ -17,8 +17,14 @@ public struct DriveView: View {
     private let tracking: any TrackingSession
     /// Duty at full stick, in (0, 1].
     private let stickScale: Double
+    /// Steering against the throttle, in [0, 1]; see `Drive(throttle:turn:scale:turnWeight:)`.
+    private let turnWeight: Double
+    private let layout: DriveLayout
     private let onOpenControls: () -> Void
     @State private var sender: DriveSender
+    /// The split layout's two controls, each nil while its thumb is off it.
+    @State private var throttle: Double?
+    @State private var turn: Double?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,12 +33,16 @@ public struct DriveView: View {
         motion: MotionStream,
         tracking: any TrackingSession,
         stickScale: Double,
+        turnWeight: Double,
+        layout: DriveLayout,
         onOpenControls: @escaping () -> Void,
     ) {
         self.link = link
         self.motion = motion
         self.tracking = tracking
         self.stickScale = stickScale
+        self.turnWeight = turnWeight
+        self.layout = layout
         self.onOpenControls = onOpenControls
         _sender = State(initialValue: DriveSender { [link] drive in link.send(.manualDrive(drive)) })
     }
@@ -72,15 +82,25 @@ public struct DriveView: View {
             NoticeBanner(link: link)
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: Spacing.medium) {
-                GlassJoystick("Drive") { deflection in
-                    if let deflection {
-                        sender.hold(Drive(throttle: deflection.y, turn: deflection.x, scale: stickScale))
-                    } else {
-                        sender.release()
+                switch layout {
+                case .stick:
+                    GlassJoystick("Drive") { deflection in
+                        if let deflection {
+                            drive(throttle: deflection.y, turn: deflection.x)
+                        } else {
+                            sender.release()
+                        }
                     }
+                    .disabled(!canDrive)
+                    .padding(.leading, Spacing.small)
+                case .split:
+                    GlassAxisPad("Throttle", axis: .vertical) { value in
+                        throttle = value
+                        driveSplit()
+                    }
+                    .disabled(!canDrive)
+                    .padding(.leading, Spacing.small)
                 }
-                .disabled(!canDrive)
-                .padding(.leading, Spacing.small)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: Spacing.medium) {
                     DutyReadout(link: link)
@@ -91,14 +111,34 @@ public struct DriveView: View {
                         link.releaseEstop()
                     }
                     .disabled(link.state != .connected)
+                    if layout == .split {
+                        GlassAxisPad("Steering", axis: .horizontal) { value in
+                            turn = value
+                            driveSplit()
+                        }
+                        .disabled(!canDrive)
+                    }
                 }
-                .frame(maxWidth: 200)
+                .frame(maxWidth: layout == .split ? 260 : 200)
             }
         }
         .padding(.horizontal, Spacing.large)
         .padding(.vertical, Spacing.small)
         // Every row must fit the narrowest phone; past this the HUD would outgrow the screen.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func drive(throttle: Double, turn: Double) {
+        sender.hold(Drive(throttle: throttle, turn: turn, scale: stickScale, turnWeight: turnWeight))
+    }
+
+    /// Drives while either thumb is on its control; letting go of both stops.
+    private func driveSplit() {
+        if throttle == nil, turn == nil {
+            sender.release()
+        } else {
+            drive(throttle: throttle ?? 0, turn: turn ?? 0)
+        }
     }
 }
 
@@ -108,5 +148,7 @@ public struct DriveView: View {
         motion: MotionStream(source: SimulatedMotionSource()),
         tracking: SimulatedTrackingSession(),
         stickScale: 0.5,
+        turnWeight: 0.4,
+        layout: .split,
     ) {}
 }

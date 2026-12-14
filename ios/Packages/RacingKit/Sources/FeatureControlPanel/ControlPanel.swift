@@ -13,6 +13,8 @@ public struct ControlPanel: View {
     private let motion: MotionStream
     private let tracking: any TrackingSession
     @Binding private var stickScale: Double
+    @Binding private var turnWeight: Double
+    @Binding private var layout: DriveLayout
     @Binding private var isIMUOn: Bool
     @Binding private var isTrackingOn: Bool
     @Environment(\.dismiss) private var dismiss
@@ -22,6 +24,8 @@ public struct ControlPanel: View {
         motion: MotionStream,
         tracking: any TrackingSession,
         stickScale: Binding<Double>,
+        turnWeight: Binding<Double>,
+        layout: Binding<DriveLayout>,
         isIMUOn: Binding<Bool>,
         isTrackingOn: Binding<Bool>,
     ) {
@@ -29,6 +33,8 @@ public struct ControlPanel: View {
         self.motion = motion
         self.tracking = tracking
         _stickScale = stickScale
+        _turnWeight = turnWeight
+        _layout = layout
         _isIMUOn = isIMUOn
         _isTrackingOn = isTrackingOn
     }
@@ -39,6 +45,10 @@ public struct ControlPanel: View {
                 ConnectionSection(link: link)
                 Section {
                     MaxDutyRow(link: link)
+                    Picker("Controls", selection: $layout) {
+                        Text("Stick").tag(DriveLayout.stick)
+                        Text("Throttle + Steering").tag(DriveLayout.split)
+                    }
                     VStack(alignment: .leading) {
                         LabeledContent("Stick Scale") {
                             Text(stickScale, format: .percent.precision(.fractionLength(0)))
@@ -48,11 +58,20 @@ public struct ControlPanel: View {
                             Text("Stick Scale")
                         }
                     }
+                    VStack(alignment: .leading) {
+                        LabeledContent("Steering") {
+                            Text(turnWeight, format: .percent.precision(.fractionLength(0)))
+                                .monospacedDigit()
+                        }
+                        Slider(value: $turnWeight, in: 0.1 ... 1, step: 0.05) {
+                            Text("Steering")
+                        }
+                    }
                 } header: {
                     Text("Driving")
                 } footer: {
                     Text(
-                        "Max duty is the racer’s limit for every client. Stick scale is the duty this stick asks for at full deflection.",
+                        "Max duty is the racer’s limit for every client. Stick scale is the duty this stick asks for at full deflection. Steering is how hard a full turn steers against the throttle; small turns steer finer still.",
                     )
                 }
                 RecordSection(link: link)

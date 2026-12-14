@@ -2,16 +2,29 @@ import RacingWire
 
 public extension Drive {
     /// Wheel duty for a stick: `throttle` forward and `turn` to the right, each in [-1, 1].
-    /// Mixes to left = throttle + turn and right = throttle - turn, divides both by the
-    /// larger magnitude when it exceeds 1 so the turn survives full throttle, then scales
-    /// by `scale` in [0, 1].
-    init(throttle: Double, turn: Double, scale: Double) {
+    /// The turn is squared, keeping its sign, so small deflections steer finely, and weighted
+    /// by `turnWeight` in [0, 1] against the throttle. Mixes to left = throttle + turn and
+    /// right = throttle - turn, divides both by the larger magnitude when it exceeds 1 so the
+    /// turn survives full throttle, then scales by `scale` in [0, 1].
+    init(throttle: Double, turn: Double, scale: Double, turnWeight: Double = 1) {
         let throttle = min(max(throttle, -1), 1)
         let turn = min(max(turn, -1), 1)
-        let left = throttle + turn
-        let right = throttle - turn
+        let steering = turn * abs(turn) * min(max(turnWeight, 0), 1)
+        let left = throttle + steering
+        let right = throttle - steering
         let factor = min(max(scale, 0), 1) / max(1, abs(left), abs(right))
         self.init(left: left * factor, right: right * factor)
+    }
+}
+
+/// How the drive screen takes a person's driving: one stick for both, or throttle and
+/// steering on separate controls, one per thumb.
+public enum DriveLayout: String, CaseIterable, Identifiable, Sendable {
+    case stick
+    case split
+
+    public var id: Self {
+        self
     }
 }
 

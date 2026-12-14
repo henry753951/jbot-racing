@@ -9,14 +9,25 @@ struct StickMixTests {
     }
 
     @Test func `turning right speeds up the left wheel`() {
-        let drive = Drive(throttle: 0, turn: 0.5, scale: 1)
-        #expect(drive == Drive(left: 0.5, right: -0.5))
+        let drive = Drive(throttle: 0, turn: 1, scale: 1)
+        #expect(drive == Drive(left: 1, right: -1))
+    }
+
+    @Test func `a small turn steers much less than in proportion`() {
+        #expect(Drive(throttle: 0, turn: 0.5, scale: 1) == Drive(left: 0.25, right: -0.25))
+        #expect(Drive(throttle: 0, turn: -0.5, scale: 1) == Drive(left: -0.25, right: 0.25))
+    }
+
+    @Test func `the turn weight softens steering against the throttle`() {
+        let drive = Drive(throttle: 0.5, turn: 1, scale: 1, turnWeight: 0.4)
+        #expect(abs(drive.left - 0.9) < 1e-12)
+        #expect(abs(drive.right - 0.1) < 1e-12)
     }
 
     @Test func `a turn at full throttle is kept by normalising`() {
         let drive = Drive(throttle: 1, turn: 0.5, scale: 1)
         #expect(drive.left == 1)
-        #expect(abs(drive.right - 1.0 / 3) < 1e-12)
+        #expect(abs(drive.right - 0.6) < 1e-12)
     }
 
     @Test func `inputs and scale are clamped`() {

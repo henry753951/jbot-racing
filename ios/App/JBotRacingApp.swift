@@ -43,6 +43,8 @@ private struct RootView: View {
     let tracking: any TrackingSession
 
     @AppStorage("drive.stickScale") private var stickScale = 0.5
+    @AppStorage("drive.turnWeight") private var turnWeight = 0.4
+    @AppStorage("drive.layout") private var layout = DriveLayout.stick
     @State private var isControlsPresented = false
     /// Off at every launch: the camera and the stream start only when asked for.
     @State private var isIMUOn = false
@@ -54,6 +56,8 @@ private struct RootView: View {
             motion: motion,
             tracking: tracking,
             stickScale: stickScale,
+            turnWeight: turnWeight,
+            layout: layout,
             onOpenControls: { isControlsPresented = true },
         )
         .sheet(isPresented: $isControlsPresented) {
@@ -62,6 +66,8 @@ private struct RootView: View {
                 motion: motion,
                 tracking: tracking,
                 stickScale: $stickScale,
+                turnWeight: $turnWeight,
+                layout: $layout,
                 isIMUOn: $isIMUOn,
                 isTrackingOn: $isTrackingOn,
             )
