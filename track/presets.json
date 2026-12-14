@@ -14,7 +14,7 @@
   {
     "name": "follow-adaptive",
     "mode": "adaptive",
-    "description": "Starts at follow-tape-slow's speed and finds its own: slower after every loss, faster while none comes.",
+    "description": "Starts at base 0.11 with h15's steering and finds its own speed: slower after every loss, faster while none comes.",
     "gains": {
       "base": 0.11,
       "steer": 0.049,

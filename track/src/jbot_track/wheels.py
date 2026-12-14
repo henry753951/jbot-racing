@@ -28,6 +28,9 @@ class WheelModel:
     second per unit of mean duty above the deadband; `turn` radians per second per unit of
     wheel difference (left minus right) above the deadband; `t` Unix time measured.
 
+    A calibration measures one deadband for both wheels and gives it to both; the fields stay
+    apart for a robot whose wheels do differ when driven together.
+
     On the tape tyres (2026-12-14) repeated calibrations agreed within 0.01 on the deadbands
     and within 5% on `forward`, but `turn` ranged 10 to 22: turning on the spot moves the
     ground in view too far between pictures for the alignment to follow reliably."""
@@ -145,10 +148,11 @@ async def calibrate(racer: Racer, progress: Progress) -> WheelModel:
     metering = asyncio.create_task(meter.run())
     try:
         await asyncio.sleep(1.0)
-        await progress("Finding where the left wheel starts to move")
-        left = await _deadband(racer, meter, 1.0, 0.0)
-        await progress("Finding where the right wheel starts to move")
-        right = await _deadband(racer, meter, 0.0, 1.0)
+        # Both wheels together, as the pilot drives them. One wheel alone, pivoting the robot
+        # about the other, measured 0.13 left and 0.09 right on the tape tyres; yet both at
+        # the same duty drove straight, so that difference was the pivot's, not the wheels'.
+        await progress("Finding where the wheels start to move the robot")
+        left = right = await _deadband(racer, meter)
         # Each move is measured both ways and averaged: that halves the noise and cancels a
         # wheel that is stronger one way, and the robot ends where it started.
         left_on, right_on = left + _ABOVE, right + _ABOVE
@@ -173,18 +177,17 @@ async def calibrate(racer: Racer, progress: Progress) -> WheelModel:
     )
 
 
-async def _deadband(racer: Racer, meter: _Meter, left: float, right: float) -> float:
+async def _deadband(racer: Racer, meter: _Meter) -> float:
     for duty in _DEADBAND_STEPS:
         start = meter.reading()
-        await _hold(racer, left * duty, right * duty, _PROBE_S)
+        await _hold(racer, duty, duty, _PROBE_S)
         await racer.send(Drive(0.0, 0.0))
         await asyncio.sleep(0.3)
         forward, turn = (b - a for a, b in zip(start, meter.reading(), strict=True))
         if abs(turn) > _MOVED or abs(forward) > _MOVED:
             return float(duty)
-    side = "left" if left else "right"
     raise CalibrationError(
-        f"the {side} wheel did not move the robot up to duty {_DEADBAND_STEPS[-1]:.2f}, or "
+        f"the wheels did not move the robot up to duty {_DEADBAND_STEPS[-1]:.2f}, or "
         "the camera sees no print to follow"
     )
 
