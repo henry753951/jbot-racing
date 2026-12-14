@@ -117,6 +117,10 @@ actor RacerPeer {
         ])
     }
 
+    func sendMapPose(run: String = "r1", s: Double, fit: Double = 1.8) throws {
+        try send(json: ["type": "map_pose", "run": run, "x": 400, "y": 250, "heading": 0.5, "s": s, "fit": fit])
+    }
+
     func sendError(_ message: String) throws {
         try send(json: ["type": "error", "message": message])
     }

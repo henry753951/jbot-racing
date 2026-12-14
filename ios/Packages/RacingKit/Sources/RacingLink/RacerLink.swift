@@ -21,8 +21,9 @@ public struct Notice: Equatable, Sendable, Identifiable {
     public let count: Int
 }
 
-/// The phone's connection to the racer. Keeps the racer's hello, newest state, run presets
-/// and newest run status, hands camera frames to consumers (asking for video only while
+/// The phone's connection to the racer. Keeps the racer's hello, newest state, run presets,
+/// newest run status and where the run's pilot places the robot on the map, hands camera frames to consumers (asking
+/// for video only while
 /// there are any), surfaces the racer's refusals as `notice`, and reconnects with backoff
 /// until `disconnect()`.
 ///
@@ -52,6 +53,13 @@ public final class RacerLink {
     /// Seconds per lap of `run`, in order, as this phone saw each lap complete; a lap that
     /// completed while it was not connected is missing.
     public private(set) var lapTimes: [Double] = []
+    /// The pilot's newest place for the robot on the poster map, kept like `run`; nil until
+    /// one arrives and once a run status names another run.
+    public private(set) var mapPose: MapPose?
+    /// The newest map poses of `mapPose`'s run, oldest first: at most `mapTrailLength`,
+    /// about the last 15 s at the pilot's rate. Changes with every pose, so read it only in
+    /// the view that draws it.
+    public private(set) var mapTrail: [MapPose] = []
     public private(set) var notice: Notice?
 
     @ObservationIgnored private let transport: any RacerTransport
@@ -70,6 +78,7 @@ public final class RacerLink {
     @ObservationIgnored private var noticeRaisedAt = ContinuousClock.now
 
     private nonisolated static let sensorBacklog = 64
+    public nonisolated static let mapTrailLength = 150
 
     /// The racer sends state at 10 Hz, so `silenceTimeout` without any message means it is
     /// gone even if the socket is still open (Wi-Fi lost, robot off), which TCP notices
@@ -286,6 +295,19 @@ public final class RacerLink {
                         lapTimes.append(status.lastLapS)
                     }
                     run = status
+                    if let mapPose, mapPose.run != status.run {
+                        self.mapPose = nil
+                        mapTrail = []
+                    }
+                case let .mapPose(pose):
+                    if pose.run != mapPose?.run {
+                        mapTrail = []
+                    }
+                    mapTrail.append(pose)
+                    if mapTrail.count > Self.mapTrailLength {
+                        mapTrail.removeFirst(mapTrail.count - Self.mapTrailLength)
+                    }
+                    mapPose = pose
                 case let .error(error):
                     raise(error.message)
                 }

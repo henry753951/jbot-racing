@@ -5,8 +5,8 @@ import SwiftUI
 
 /// Autonomous laps on the robot's onboard pilot: pick a preset, the number of laps and
 /// whether to record, start, then follow the run live and read its result. The racer drives
-/// the run; this screen only asks for it and stops it. The emergency stop is pinned below,
-/// so present it in a sheet over the drive screen.
+/// the run; this screen only asks for it and stops it. Present it in a sheet over the drive
+/// screen, which keeps the emergency stop.
 public struct RaceView: View {
     private let link: RacerLink
     @Binding private var presetName: String
@@ -14,6 +14,8 @@ public struct RaceView: View {
     @Binding private var record: Bool
     /// The final run whose summary was put away for a new setup.
     @State private var dismissedRun: String?
+    /// The form's height, bars included.
+    @State private var pageHeight: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
 
     public init(link: RacerLink, presetName: Binding<String>, laps: Binding<Int>, record: Binding<Bool>) {
@@ -27,9 +29,14 @@ public struct RaceView: View {
         NavigationStack {
             Form {
                 if let run = link.run, !run.phase.isFinal {
+                    RaceMapSection(link: link, runID: run.run, isLive: true, maxHeight: mapMaxHeight)
                     ActiveRunSections(run: run)
                 } else if let run = link.run, run.run != dismissedRun {
-                    RunSummarySections(run: run, lapTimes: link.lapTimes) { dismissedRun = run.run }
+                    RunSummarySections(
+                        run: run,
+                        lapTimes: link.lapTimes,
+                        map: RaceMapSection(link: link, runID: run.run, isLive: false, maxHeight: mapMaxHeight),
+                    ) { dismissedRun = run.run }
                 } else {
                     RunSetupSections(link: link, presetName: $presetName, laps: $laps, record: $record)
                 }
@@ -41,31 +48,33 @@ public struct RaceView: View {
                     Button(role: .close) { dismiss() }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                pageHeight = height
+            }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: Spacing.small) {
-                    if let run = link.run, !run.phase.isFinal {
-                        Button(role: .destructive) {
-                            link.send(.stopRun)
-                        } label: {
-                            Label("Stop Run", systemImage: "stop.fill")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(link.state != .connected)
+                if let run = link.run, !run.phase.isFinal {
+                    Button(role: .destructive) {
+                        link.send(.stopRun)
+                    } label: {
+                        Label("Stop Run", systemImage: "stop.fill")
+                            .frame(maxWidth: .infinity)
                     }
-                    EstopButton(isLatched: link.isEstopped) {
-                        link.engageEstop()
-                    } release: {
-                        link.releaseEstop()
-                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                     .disabled(link.state != .connected)
+                    .padding(.horizontal, Spacing.large)
+                    .padding(.vertical, Spacing.small)
+                    .background(Color(uiColor: .systemGroupedBackground))
                 }
-                .padding(.horizontal, Spacing.large)
-                .padding(.vertical, Spacing.small)
-                .background(Color(uiColor: .systemGroupedBackground))
             }
         }
+    }
+
+    /// Room for the map with the run's phase still in view, in any orientation.
+    private var mapMaxHeight: CGFloat? {
+        pageHeight > 0 ? pageHeight * 0.45 : nil
     }
 }
 
@@ -154,7 +163,7 @@ private struct RunSetupSections: View {
         if link.state != .connected {
             String(localized: "Connect to the racer to start a run.")
         } else if link.isEstopped {
-            String(localized: "Release the emergency stop to start a run.")
+            String(localized: "Release the emergency stop on the drive screen to start a run.")
         } else if link.presets.isEmpty {
             String(localized: "The racer has no presets to run.")
         } else {
@@ -220,6 +229,7 @@ private struct RunSummarySections: View {
     let run: RunStatus
     /// Lap times this phone saw, in order; see `RacerLink.lapTimes`.
     let lapTimes: [Double]
+    let map: RaceMapSection
     let runAgain: () -> Void
 
     var body: some View {
@@ -255,6 +265,7 @@ private struct RunSummarySections: View {
         } footer: {
             Text(verbatim: run.preset)
         }
+        map
         Section {
             RunTimes(run: run, showsBest: false)
         } header: {

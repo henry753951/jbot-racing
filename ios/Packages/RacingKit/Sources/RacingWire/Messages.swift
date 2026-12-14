@@ -312,6 +312,31 @@ public struct RunStatus: Equatable, Sendable {
     }
 }
 
+/// Where the pilot of the run that is going places the robot on the poster map, several
+/// times a second, including while placing; passed on by the racer like `RunStatus`.
+/// `x`, `y` are pixels of `track`'s poster map picture (x right, y down, 100 to a marker
+/// side); `heading` is the forward direction in radians in that frame, 0 along +x and
+/// positive turning right (clockwise on screen). `s` is marker sides driven along the
+/// centreline since the start line. `fit` is how well the camera matches the map there:
+/// above 1.6 good, below 1.2 poor.
+public struct MapPose: Equatable, Sendable {
+    public var run: String
+    public var x: Double
+    public var y: Double
+    public var heading: Double
+    public var s: Double
+    public var fit: Double
+
+    public init(run: String, x: Double, y: Double, heading: Double, s: Double, fit: Double) {
+        self.run = run
+        self.x = x
+        self.y = y
+        self.heading = heading
+        self.s = s
+        self.fit = fit
+    }
+}
+
 /// A request the racer refused, and why.
 public struct ErrorMessage: Equatable, Sendable {
     public var message: String
@@ -344,6 +369,7 @@ public enum RacerMessage: Equatable, Sendable {
     case state(StateMessage)
     case runPreset(RunPreset)
     case runStatus(RunStatus)
+    case mapPose(MapPose)
     case error(ErrorMessage)
 }
 

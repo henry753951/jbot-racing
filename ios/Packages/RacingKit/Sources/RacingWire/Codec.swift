@@ -176,6 +176,16 @@ public extension RacerMessage {
                 curvature: fields.float("curvature"),
                 quality: fields.float("quality"),
             ))
+        case "map_pose":
+            let fields = try Fields("map_pose", body, ["run", "x", "y", "heading", "s", "fit"])
+            self = try .mapPose(MapPose(
+                run: fields.string("run"),
+                x: fields.float("x"),
+                y: fields.float("y"),
+                heading: fields.float("heading"),
+                s: fields.float("s"),
+                fit: fields.float("fit"),
+            ))
         case "error":
             let fields = try Fields("error", body, ["message"])
             self = try .error(ErrorMessage(message: fields.string("message")))

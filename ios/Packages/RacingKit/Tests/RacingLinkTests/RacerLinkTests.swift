@@ -228,6 +228,42 @@ struct RacerLinkTests {
         link.disconnect()
     }
 
+    @Test func `keeps the newest map pose and a bounded trail of its run`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        try await racer.sendRunStatus(phase: "running")
+        let count = RacerLink.mapTrailLength + 5
+        for index in 0 ..< count {
+            try await racer.sendMapPose(s: Double(index))
+        }
+        await waitUntil { link.mapPose?.s == Double(count - 1) }
+        #expect(link.mapTrail.count == RacerLink.mapTrailLength)
+        #expect(link.mapTrail.first?.s == 5)
+        #expect(link.mapTrail.last == link.mapPose)
+
+        await racer.close()
+        await waitUntil { link.state != .connected }
+        #expect(link.mapPose?.s == Double(count - 1))
+        link.disconnect()
+    }
+
+    @Test func `starts a new trail when the run changes`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        try await racer.sendRunStatus(phase: "running")
+        try await racer.sendMapPose(s: 1)
+        try await racer.sendMapPose(s: 2)
+        await waitUntil { link.mapTrail.count == 2 }
+
+        try await racer.sendMapPose(run: "r2", s: 0.5)
+        await waitUntil { link.mapPose?.run == "r2" }
+        #expect(link.mapTrail.map(\.s) == [0.5])
+
+        try await racer.sendRunStatus(run: "r3", phase: "starting")
+        await waitUntil { link.run?.run == "r3" }
+        #expect(link.mapPose == nil)
+        #expect(link.mapTrail.isEmpty)
+        link.disconnect()
+    }
+
     @Test func `starts and stops a run`() async throws {
         let racer = try await connectedRacer(link, transport)
         #expect(link.send(.startRun(StartRun(preset: "follow", laps: 3, record: false))))

@@ -1,4 +1,3 @@
-import RacingDesign
 import RacingLink
 import RacingMotion
 import RacingTracking
@@ -6,8 +5,7 @@ import RacingWire
 import SwiftUI
 
 /// The racer and the phone's settings: connection, drive tuning, recording and the phone's
-/// sensors, with the emergency stop pinned below so it stays in reach. Present it in a
-/// sheet over the drive screen.
+/// sensors. Present it in a sheet over the drive screen, which keeps the emergency stop.
 public struct ControlPanel: View {
     private let link: RacerLink
     private let motion: MotionStream
@@ -65,17 +63,6 @@ public struct ControlPanel: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .close) { dismiss() }
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                EstopButton(isLatched: link.isEstopped) {
-                    link.engageEstop()
-                } release: {
-                    link.releaseEstop()
-                }
-                .disabled(link.state != .connected)
-                .padding(.horizontal, Spacing.large)
-                .padding(.vertical, Spacing.small)
-                .background(Color(uiColor: .systemGroupedBackground))
             }
         }
     }

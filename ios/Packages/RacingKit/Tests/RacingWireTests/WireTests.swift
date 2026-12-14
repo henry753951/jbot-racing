@@ -22,6 +22,10 @@ private var runStatusObject: [String: Any] {
     ]
 }
 
+private var mapPoseObject: [String: Any] {
+    ["type": "map_pose", "run": "r1", "x": 412.5, "y": 230.25, "heading": -1.5, "s": 12.75, "fit": 1.8]
+}
+
 private func runStatus(with changes: [String: Any]) throws -> String {
     try text(runStatusObject.merging(changes) { $1 })
 }
@@ -169,6 +173,12 @@ struct RacerDecodingTests {
         }
     }
 
+    @Test func `reads a map pose`() throws {
+        #expect(try RacerMessage(decoding: text(mapPoseObject)) == .mapPose(MapPose(
+            run: "r1", x: 412.5, y: 230.25, heading: -1.5, s: 12.75, fit: 1.8,
+        )))
+    }
+
     @Test func `accepts an integer where a float is expected`() throws {
         let decoded = try RacerMessage(decoding: state(with: ["left": 0, "camera_fps": 30]))
         guard case let .state(state) = decoded else {
@@ -204,6 +214,9 @@ struct RacerDecodingTests {
         ("a run status with an extra field", try! runStatus(with: ["speed": 1])),
         ("an unknown run phase", try! runStatus(with: ["phase": "paused"])),
         ("a fraction for a lap count", try! runStatus(with: ["lap": 1.5])),
+        ("a map pose missing its fit", try! text(mapPoseObject.filter { $0.key != "fit" })),
+        ("a map pose with an extra field", try! text(mapPoseObject.merging(["z": 0]) { $1 })),
+        ("a string for a map coordinate", try! text(mapPoseObject.merging(["x": "412"]) { $1 })),
         ("a number for a bool", try! state(with: ["estopped": 0])),
         ("a number for an optional string", try! state(with: ["recording": 5])),
         (

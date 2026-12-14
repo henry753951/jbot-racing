@@ -5,8 +5,8 @@ import SwiftUI
 
 /// Everything about how the robot feels to drive, in one place: the live wheel duty, the
 /// stick's feel (layout, throttle curve, steering, scale), the robot's limits (max duty,
-/// wheel ramp) and the onboard pilot's presets. Present it in a sheet over the drive screen;
-/// the emergency stop is pinned below.
+/// wheel ramp) and the onboard pilot's presets. Present it in a sheet over the drive screen,
+/// which keeps the emergency stop.
 public struct DriveTuningPanel: View {
     private let link: RacerLink
     private let settings: DriveSettings
@@ -26,17 +26,6 @@ public struct DriveTuningPanel: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(role: .close) { dismiss() }
                     }
-                }
-                .safeAreaInset(edge: .bottom) {
-                    EstopButton(isLatched: link.isEstopped) {
-                        link.engageEstop()
-                    } release: {
-                        link.releaseEstop()
-                    }
-                    .disabled(link.state != .connected)
-                    .padding(.horizontal, Spacing.large)
-                    .padding(.vertical, Spacing.small)
-                    .background(Color(uiColor: .systemGroupedBackground))
                 }
         }
     }

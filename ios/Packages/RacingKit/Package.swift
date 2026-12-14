@@ -33,6 +33,7 @@ let package = Package(
         .target(
             name: "FeatureRace",
             dependencies: ["RacingDesign", "RacingLink", "RacingWire"],
+            resources: [.copy("Resources/poster.jpg"), .copy("Resources/poster.json")],
         ),
 
         .testTarget(name: "RacingWireTests", dependencies: ["RacingWire"]),

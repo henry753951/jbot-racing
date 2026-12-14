@@ -20,8 +20,8 @@ is no hub, no discovery and no token: the address is typed once and saved.
 | `RacingTracking`      | ARKit world tracking (gravity, horizontal planes) and DataMatrix/QR/Aztec codes placed on the floor, behind `TrackingSession`, with `SimulatedTrackingSession`; pure raycast geometry in `TrackingGeometry.swift`. |
 | `RacingDesign`        | Tokens and Liquid Glass primitives, the stick and the e-stop button. The only place glass APIs appear. |
 | `FeatureDrive`        | Main screen: robot camera, status chips, duty readout (opens drive tuning with a zoom), notices, stick, e-stop, Race button. |
-| `FeatureControlPanel` | Controls sheet: racer address and connection, recording, phone sensors, e-stop. Drive tuning (`DriveTuningPanel`, also pushed from Controls): live wheel duty, stick layout, throttle curve, steering, stick scale, max duty, wheel ramp, onboard pilot presets. |
-| `FeatureRace`         | Race sheet: start autonomous laps (preset, laps, record), follow the run live, stop it, read the result and lap times. |
+| `FeatureControlPanel` | Controls sheet: racer address and connection, recording, phone sensors. Drive tuning (`DriveTuningPanel`, also pushed from Controls): live wheel duty, stick layout, throttle curve, steering, stick scale, max duty, wheel ramp, onboard pilot presets. |
+| `FeatureRace`         | Race sheet: start autonomous laps (preset, laps, record), follow the run live on the poster map, stop it, read the result and lap times. Bundles the poster map (`Resources/poster.jpg`, `poster.json`). |
 
 Dependency rule, enforced by `Package.swift`: features depend on
 `RacingDesign`, `RacingLink`, `RacingMotion`, `RacingTracking` and
@@ -53,6 +53,7 @@ sends them.
 | Stick to wheel duty, throttle curve    | `Drive(throttle:turn:scale:turnWeight:throttleExpo:)`, `Drive.throttleCurve` in `RacingLink/DriveControl.swift` |
 | Wheel duty bars                        | `WheelDutyRows` in `RacingDesign/WheelDutyRows.swift`      |
 | Run presets, run status, lap times     | `RacerLink.presets`, `.run`, `.lapTimes`; `RunPhase.isFinal` |
+| Robot on the poster map, recent trail  | `RacerLink.mapPose`, `.mapTrail`; `PosterMap.poster` and `RaceMapSection` in `FeatureRace/RaceMap.swift` |
 | Repeat a drive while held, stop once   | `DriveSender` in `RacingLink/DriveControl.swift`           |
 | Typed and saved racer address          | `RacerAddress` in `RacingLink/RacerAddress.swift`          |
 | Reconnect backoff                      | `ReconnectPolicy` in `RacingLink/ReconnectPolicy.swift`    |
@@ -76,8 +77,9 @@ sends them.
   never from the device orientation.
 - The status bar stays visible. The camera is full-bleed under it; corner
   controls sit inside the safe area.
-- The e-stop is always one tap away: on the HUD and pinned under the controls
-  sheet. Releasing it always asks first.
+- The e-stop is always one tap away on the main (drive) screen; sheets and
+  inner menus have none. Releasing it always asks first. The Race sheet has
+  its own Stop Run.
 - Restraint: system materials, system typography, one accent used sparingly.
   The e-stop is the only red fill. Foregrounds use `.primary`/`.secondary`.
 - The phone's own camera is never shown; tracking runs headless.
@@ -93,6 +95,17 @@ sends them.
 - `MotionStream.yawRate` and the tracking readout update at most about 10 Hz
   and 1 Hz; samples are sent at full rate without touching the UI.
 - Group neighbouring glass in `GlassEffectContainer`; never glass over glass.
+
+## Poster map
+
+`Packages/RacingKit/Sources/FeatureRace/Resources/poster.jpg` and `poster.json`
+are copies of `track/src/jbot_track/maps/poster.jpg` and `poster.json`, the
+map `map_pose` coordinates refer to. When the poster map changes in `track/`,
+copy both again:
+
+```sh
+cp track/src/jbot_track/maps/poster.{jpg,json} ios/Packages/RacingKit/Sources/FeatureRace/Resources/
+```
 
 ## Add a feature module
 
