@@ -199,6 +199,8 @@ export class RacerClient {
         case "run_preset":
         case "run_status":
         case "map_pose":
+        case "pilot_view":
+        case "wheel_calibration":
           // Runs are started and followed from the phone; this page does not show them yet.
           return;
       }

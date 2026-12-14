@@ -113,6 +113,38 @@ export interface MapPose {
   fit: number;
 }
 
+/** What the run's pilot sees; see `PilotView` in Python. */
+export interface PilotView {
+  type: "pilot_view";
+  run: string;
+  curvature: number;
+  quality: number;
+  dash: number;
+  start_line: boolean;
+  left: number;
+  right: number;
+  look: number;
+  scores: string;
+  cells: string;
+  cells_wide: number;
+  cells_deep: number;
+  x_min: number;
+  x_max: number;
+  z_min: number;
+  z_max: number;
+}
+
+/** What a wheel calibration measured; see `WheelCalibration` in Python. */
+export interface WheelCalibration {
+  type: "wheel_calibration";
+  run: string;
+  left_deadband: number;
+  right_deadband: number;
+  forward: number;
+  turn: number;
+  t: number;
+}
+
 /** A request the racer refused, and why. */
 export interface ErrorMessage {
   type: "error";
@@ -120,7 +152,8 @@ export interface ErrorMessage {
 }
 
 export type ClientMessage = Drive | ManualDrive | Estop | SetMaxDuty | RecordMessage | Video;
-export type RacerMessage = Hello | State | RunPreset | RunStatus | MapPose | ErrorMessage;
+export type RacerMessage =
+  Hello | State | RunPreset | RunStatus | MapPose | PilotView | WheelCalibration | ErrorMessage;
 
 /** What the racer accepts as a run label. */
 export const RUN_LABEL = /^[a-z0-9_-]{1,40}$/;
@@ -171,6 +204,32 @@ const RACER_FIELDS: {
     quality: "float",
   },
   map_pose: { run: "str", x: "float", y: "float", heading: "float", s: "float", fit: "float" },
+  pilot_view: {
+    run: "str",
+    curvature: "float",
+    quality: "float",
+    dash: "float",
+    start_line: "bool",
+    left: "float",
+    right: "float",
+    look: "float",
+    scores: "str",
+    cells: "str",
+    cells_wide: "int",
+    cells_deep: "int",
+    x_min: "float",
+    x_max: "float",
+    z_min: "float",
+    z_max: "float",
+  },
+  wheel_calibration: {
+    run: "str",
+    left_deadband: "float",
+    right_deadband: "float",
+    forward: "float",
+    turn: "float",
+    t: "float",
+  },
   error: { message: "str" },
 };
 
