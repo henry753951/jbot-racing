@@ -11,7 +11,15 @@ from jbot_racing_wire import ClientMessage, Drive, Frame, Video
 from jbot_track import pilot as pilot_module
 from jbot_track.control import Gains, compensate
 from jbot_track.course import Course, CourseLearner, CourseTracker
-from jbot_track.pilot import FRAME_TIMEOUT_S, LOST_FRAMES, NO_DASH_FRAMES, Pilot, PilotError
+from jbot_track.pilot import (
+    FRAME_TIMEOUT_S,
+    HOLD_FRAMES,
+    HOLD_TURN,
+    LOST_FRAMES,
+    NO_DASH_FRAMES,
+    Pilot,
+    PilotError,
+)
 
 Frames = Callable[[str], MatLike]
 FRAME_PERIOD_S = 1 / 30
@@ -67,8 +75,9 @@ async def test_on_the_road_it_drives_forward_without_losses(frame: Frames) -> No
 
 
 async def test_a_loss_backs_out_along_the_last_commands(frame: Frames) -> None:
-    # Two pictures that vote differently, so the order of the replay shows.
-    road = [jpeg(frame("on_road")), jpeg(frame("hairpin"))] * 4
+    # Two pictures that vote differently, so the order of the replay shows; the straight one
+    # last, as the hairpin's turn would be kept for HOLD_FRAMES on the island.
+    road = [jpeg(frame("hairpin")), jpeg(frame("on_road"))] * 4
     racer = ScriptedRacer([*road, jpeg(frame("island_near"))])
     async with Pilot(racer) as pilot:
         run = await pilot.run(Gains(), seconds=3.0, undo=True)
@@ -96,6 +105,18 @@ async def test_without_undo_the_run_ends_at_the_loss(frame: Frames) -> None:
     assert len(run.steps) == NO_DASH_FRAMES - 1
     assert run.seconds < (NO_DASH_FRAMES + LOST_FRAMES + 5) * FRAME_PERIOD_S + 1.0
     assert racer.drives[-LOST_FRAMES - 2 :] == [Drive(0.0, 0.0)] * (LOST_FRAMES + 2)
+
+
+async def test_a_tight_turn_is_kept_while_the_dashes_are_out_of_view(frame: Frames) -> None:
+    turn = [jpeg(frame("hairpin"))] * 5
+    racer = ScriptedRacer([*turn, jpeg(frame("island_deep"))])
+    async with Pilot(racer) as pilot:
+        run = await pilot.run(Gains(), seconds=10.0, undo=False)
+    assert len(run.loss_times) == 1
+    assert len(run.steps) == len(turn) + HOLD_FRAMES - 1
+    kept = run.steps[len(turn) - 1].curvature
+    assert abs(kept) >= HOLD_TURN
+    assert {step.curvature for step in run.steps[len(turn) :]} == {kept}
 
 
 async def test_a_silent_camera_stops_the_run(frame: Frames) -> None:

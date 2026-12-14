@@ -31,6 +31,13 @@ NO_DASH_FRAMES: Final = 10
 HOLD_TURN: Final = 1.0
 """In a turn at least this tight (1 / marker side), a frame without dashes keeps the turn: the
 dashes have left the view on the inside, and the clear ground left in view is the outside."""
+HOLD_FRAMES: Final = 45
+"""How many frames in a row a tight turn is kept without dashes (about 1.5 s) before the
+robot counts as off the road: it pivots on its inner wheel meanwhile, which sweeps the camera
+back over the road without leaving it."""
+HOLD_RELEASE_DASH: Final = 0.3
+"""In a kept turn, dash support below which a vote for the other side is still a stray dash
+of another stretch of road, not the road ahead."""
 LOST_FRAMES: Final = 5
 """This many off-road frames in a row are a loss."""
 UNDO_S: Final = 1.5
@@ -236,8 +243,20 @@ class Pilot:
                 and now - start - crossings[-1] >= PAST_LINE_S
             ):
                 break
-            no_dash = no_dash + 1 if vote.best_dash < NO_DASH else 0
-            if vote.quality < LOST_QUALITY or no_dash >= NO_DASH_FRAMES:
+            tight = curvature is not None and abs(curvature) >= HOLD_TURN
+            stray = (
+                curvature is not None
+                and tight
+                and no_dash > 0
+                and vote.curvature * curvature < 0
+                and vote.best_dash < HOLD_RELEASE_DASH
+            )
+            no_dash = no_dash + 1 if vote.best_dash < NO_DASH or stray else 0
+            if tight and no_dash > 0:
+                lost = no_dash >= HOLD_FRAMES
+            else:
+                lost = vote.quality < LOST_QUALITY or no_dash >= NO_DASH_FRAMES
+            if lost:
                 off_road += 1
                 self._close(sent, now)
                 sent = None

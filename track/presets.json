@@ -2,13 +2,26 @@
   {
     "name": "safe",
     "mode": "follow",
-    "description": "Zero losses first: 3 laps in 65.6 s without a loss on the plain tyres (2026-12-14, wheels trimmed left 0.10, right 0.08).",
+    "description": "Zero losses first: 3 laps in 56.1 s without a loss on the plain tyres (2026-12-14, wheels trimmed left 0.10, right 0.08). At base 0.11 it took 65.6 s, at 0.13 60.7 s, also without a loss.",
     "gains": {
-      "base": 0.11,
+      "base": 0.15,
       "steer": 0.049,
       "slow": 0.052,
       "alpha": 0.8,
       "look": 2.0
+    }
+  },
+  {
+    "name": "fast",
+    "mode": "follow",
+    "description": "safe's corners, 0.08 more on the straights: 3 laps in 54.3 s without a loss on the plain tyres (2026-12-14). With 0.16 more it left the road at the first bend.",
+    "gains": {
+      "base": 0.15,
+      "steer": 0.049,
+      "slow": 0.052,
+      "alpha": 0.8,
+      "look": 2.0,
+      "boost": 0.08
     }
   },
   {
