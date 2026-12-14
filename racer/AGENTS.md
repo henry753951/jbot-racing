@@ -107,8 +107,18 @@ may hold the camera: check `docker ps`.
    board, and two processes on either fight.
 4. I2C access: `sudo usermod -aG i2c $USER`, log in again, then
    `i2cdetect -y -r 1` must show `60`.
-5. `just racer-run USER@HOST` runs it in the foreground; Ctrl+C stops it and
-   the motors. Without `--sim` it exits with an error if the motor board does
+5. `just racer-install USER@HOST --max-duty 0.6` once: installs
+   `deploy/jbot-racer.service` as a systemd user service, turns on lingering
+   (`loginctl enable-linger`, no sudo needed) so it starts on boot without a
+   login, and saves the options in `~/jbot-racing/racer.env`. It restarts 3 s
+   after a crash. From then on `racer-deploy` restarts it on the new code,
+   `racer-start HOST [OPTIONS]` restarts it (new options replace the saved
+   ones), `racer-stop` stops it until the next start or boot, and
+   `racer-log` follows `var/racer.log`. `jetbot_jupyter` comes back on boot
+   too; the racer still gets the camera and the motor board as long as no
+   notebook opens them.
+6. `just racer-run USER@HOST` runs it in the foreground, stopping the service
+   meanwhile; Ctrl+C stops it and the motors. Without `--sim` it exits with an error if the motor board does
    not answer, and with gst-launch's own error output if the camera pipeline
    fails (camera busy, no sensor). If a wheel turns the wrong way use
    `--invert-left`/`--invert-right`; `--left-motor`, `--right-motor`,

@@ -47,9 +47,14 @@ package you are changing. `docs/architecture.md` explains the design.
 - `just racer-dev` runs the racer on a laptop with a simulated camera and
   motors; after `just dashboard-build` the dashboard is at
   `http://localhost:8770/`. `just dashboard-dev` serves it with hot reload
-- `just racer-deploy USER@HOST` installs the racer on a JetBot
-- `just racer-start USER@HOST` / `just racer-stop USER@HOST` run the racer on
-  the JetBot in the background
+- `just racer-deploy USER@HOST` installs the racer on a JetBot and restarts its
+  service on the new code
+- `just racer-install USER@HOST --max-duty 0.6` (once per robot) makes the
+  racer a systemd user service: it starts on boot and after a crash, with the
+  options saved in `~/jbot-racing/racer.env`
+- `just racer-start USER@HOST [OPTIONS]` / `just racer-stop USER@HOST` restart
+  or stop that service; options given replace the saved ones.
+  `just racer-log USER@HOST` follows its log
 - `just station ARGS` runs the station CLI, e.g. `just station snap`
 - `just track --racer HOST follow` drives the real robot round the track
   from the laptop; `just track --racer HOST tune` searches its gains

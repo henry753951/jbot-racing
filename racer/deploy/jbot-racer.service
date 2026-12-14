@@ -1,0 +1,21 @@
+# systemd user unit: the racer starts on boot (with `loginctl enable-linger`) and restarts
+# after a crash. Installed by `just racer-install`; its options live in ~/jbot-racing/racer.env.
+[Unit]
+Description=JBot Racing racer
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/jbot-racing/racer
+EnvironmentFile=-%h/jbot-racing/racer.env
+# $$ hands the variable to the shell, which splits it into options.
+ExecStartPre=/bin/mkdir -p var
+ExecStart=/bin/sh -c 'exec .venv/bin/jbot-racer $$RACER_ARGS >> var/racer.log 2>&1'
+# SIGTERM stops the motors and closes the camera before the racer exits.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+Restart=always
+# The camera daemon may still be starting after a boot.
+RestartSec=3
+
+[Install]
+WantedBy=default.target

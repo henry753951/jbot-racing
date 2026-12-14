@@ -24,8 +24,12 @@
 3. 把筆電的 SSH 金鑰放上車（用課程映像的預設帳號）：`ssh-copy-id jetbot@IP`。
 4. 停掉佔用相機和馬達的容器：`ssh jetbot@IP 'docker stop jetbot_navigation_dashboard jetnav_robot_bridge jetbot_jupyter'`。`jetbot_jupyter` 重開機後會自己回來，另外兩個不會。
 5. 第一次部署前，先在車上裝 uv：`ssh jetbot@IP 'wget -qO- https://astral.sh/uv/install.sh | sh'`。
-6. 部署並啟動：`just racer-deploy jetbot@IP`，再 `just racer-start jetbot@IP`。
-7. 用瀏覽器開 `http://IP:8770/`；iPhone App 填 `IP` 後按 Connect。
+6. 部署：`just racer-deploy jetbot@IP`。
+   - 每台車只需第一次再跑 `just racer-install jetbot@IP --max-duty 0.6`，之後 racer 就是開機自動啟動的服務，當掉 3 秒內會自己重啟。
+   - 之後誰 deploy，服務都會用新程式碼重啟。要改參數就用 `just racer-start jetbot@IP --max-duty 0.5`，參數會存進車上的 `~/jbot-racing/racer.env`。
+7. 用瀏覽器開 `http://IP:8770/`。
+   - iPhone App 建議填主機名稱 `nano-4gb-jp45.local`，不要填 IP。這樣 DHCP 換了 IP 也連得到。
+   - App 一打開就會自己連上 racer，racer 重啟時也會在 10 秒內自動重連。
 8. 自動循跡：`just station --racer IP max-duty 0.5`，然後 `just track --racer IP follow --seconds 60`。
 
 ## 量到的數字

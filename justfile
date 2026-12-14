@@ -24,24 +24,33 @@ dashboard-dev:
 racer-dev *args:
     cd racer && uv run jbot-racer --sim {{args}}
 
-# Build the dashboard, copy it with wire/, racer/ and calibration/ to a JetBot and install them, e.g. `just racer-deploy jetbot@192.168.0.162`.
+# Build the dashboard, copy it with wire/, racer/ and calibration/ to a JetBot and install them, e.g. `just racer-deploy jetbot@192.168.0.162`; a racer running as the service restarts on the new code.
 racer-deploy host: dashboard-build
     ssh {{host}} 'mkdir -p jbot-racing/dashboard'
     rsync -az --delete --exclude .venv --exclude __pycache__ --exclude '.*_cache' --exclude var wire racer calibration {{host}}:jbot-racing/
     rsync -az --delete dashboard/dist/ {{host}}:jbot-racing/dashboard/dist/
-    ssh {{host}} 'export PATH="$HOME/.local/bin:$PATH" && cd jbot-racing/racer && uv sync --no-dev --locked'
+    ssh {{host}} 'export PATH="$HOME/.local/bin:$PATH" && cd jbot-racing/racer && uv sync --no-dev --locked && if systemctl --user cat jbot-racer > /dev/null 2>&1; then systemctl --user try-restart jbot-racer; fi'
 
-# Run the racer on a JetBot in the foreground (Ctrl+C stops it and the motors).
-racer-run host *args:
+# Make the racer a service on a JetBot that starts on boot and after a crash, with these options, e.g. `just racer-install jetbot@IP --max-duty 0.6`. Once, after the first racer-deploy.
+racer-install host *args:
+    ssh {{host}} 'mkdir -p ~/.config/systemd/user && cp jbot-racing/racer/deploy/jbot-racer.service ~/.config/systemd/user/ && loginctl enable-linger && echo "RACER_ARGS={{args}}" > jbot-racing/racer.env && systemctl --user daemon-reload && systemctl --user enable jbot-racer'
+    just racer-start {{host}}
+
+# Run the racer on a JetBot in the foreground, stopping the service meanwhile (Ctrl+C stops it and the motors; `just racer-start` brings the service back).
+racer-run host *args: (racer-stop host)
     ssh -t {{host}} 'cd jbot-racing/racer && .venv/bin/jbot-racer {{args}}'
 
-# Run the racer on a JetBot in the background, replacing one already running; it logs to racer/var/racer.log there.
+# (Re)start the racer service on a JetBot. With options, they replace the saved ones in racer.env, e.g. `just racer-start jetbot@IP --max-duty 0.6`.
 racer-start host *args: (racer-stop host)
-    ssh {{host}} 'cd jbot-racing/racer && mkdir -p var && (setsid nohup .venv/bin/jbot-racer {{args}} > var/racer.log 2>&1 < /dev/null &) && sleep 6 && tail -n 4 var/racer.log'
+    ssh {{host}} 'cd jbot-racing && if [ -n "{{args}}" ]; then echo "RACER_ARGS={{args}}" > racer.env; fi && systemctl --user start jbot-racer && sleep 6 && cat racer.env && systemctl --user is-active jbot-racer && tail -n 4 racer/var/racer.log'
 
-# Stop a background racer on a JetBot; SIGTERM stops the motors and closes the camera first.
+# Stop the racer on a JetBot until the next racer-start or boot; SIGTERM stops the motors and closes the camera first.
 racer-stop host:
-    ssh {{host}} 'pkill -TERM -f "^$HOME/jbot-racing/racer/.venv/bin/python" ; for i in $(seq 10); do pgrep -f "^$HOME/jbot-racing/racer/.venv/bin/python" > /dev/null || exit 0; sleep 1; done; echo "racer did not stop" >&2; exit 1'
+    ssh {{host}} 'systemctl --user stop jbot-racer 2>/dev/null; pkill -TERM -f "^$HOME/jbot-racing/racer/.venv/bin/python" ; for i in $(seq 10); do pgrep -f "^$HOME/jbot-racing/racer/.venv/bin/python" > /dev/null || exit 0; sleep 1; done; echo "racer did not stop" >&2; exit 1'
+
+# Follow the racer's log on a JetBot.
+racer-log host:
+    ssh {{host}} 'tail -n 30 -f jbot-racing/racer/var/racer.log'
 
 # Run the station CLI, e.g. `just station --racer ws://192.168.0.162:8770/ws snap`.
 station *args:

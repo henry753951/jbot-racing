@@ -89,7 +89,12 @@
 ## 怎麼操作
 
 - 車：`jetbot@192.168.50.232`，主機名稱 nano-4gb-jp45，JetPack R32.5。這台筆電的 SSH 金鑰已經放上車了。`sudo` 要密碼，請使用者自己輸入，不要代打。
-- racer 已經在車上跑，max_duty 是 0.6。如果重開，請用 `just racer-start jetbot@IP --max-duty 0.6`，不然會掉回 0.3。
+- racer 是車上的開機服務（systemd user service `jbot-racer`），參數存在車上的 `~/jbot-racing/racer.env`，目前是 `--max-duty 0.6`。
+  - 重開機或當掉都會自己起來。
+  - `just racer-deploy jetbot@IP` 之後會用新程式碼自動重啟。
+  - 要換參數：`just racer-start jetbot@IP --max-duty 0.7`。
+  - 看 log：`just racer-log jetbot@IP`。
+  - 不要再用 `nohup` 或手動啟動第二個 racer，會搶相機。
 - 部署 track 到車上：`tools/deploy_track.sh`。它把 wire、station、track 打包用 ssh 傳到 `~/jbot-racing`，再跑 `uv sync --no-dev --locked`。
 - 在車上開跑：`tools/run_pilot.sh 標籤 延遲秒數 最長秒數 圈數 [參數...]`，例如：
   `run_pilot.sh h15 2 150 3 --base 0.15 --steer 0.049 --slow 0.052 --alpha 0.8 --look 2.0`
