@@ -34,7 +34,7 @@ public struct DriveView: View {
         self.tracking = tracking
         self.stickScale = stickScale
         self.onOpenControls = onOpenControls
-        _sender = State(initialValue: DriveSender { [link] drive in link.send(.drive(drive)) })
+        _sender = State(initialValue: DriveSender { [link] drive in link.send(.manualDrive(drive)) })
     }
 
     public var body: some View {

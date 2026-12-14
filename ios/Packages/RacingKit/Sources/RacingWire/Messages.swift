@@ -204,6 +204,10 @@ public struct ErrorMessage: Equatable, Sendable {
 
 public enum ClientMessage: Equatable, Sendable {
     case drive(Drive)
+    /// A person's stick, one command per wheel in [-1, 1]. The racer turns it into duty with
+    /// the robot's wheel calibration (deadband, how fast a wheel may speed up), then treats it
+    /// as a `drive`.
+    case manualDrive(Drive)
     case estop(Estop)
     case setMaxDuty(SetMaxDuty)
     case record(RecordMessage)

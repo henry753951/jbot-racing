@@ -28,6 +28,7 @@ public extension ClientMessage {
     var typeName: String {
         switch self {
         case .drive: "drive"
+        case .manualDrive: "manual_drive"
         case .estop: "estop"
         case .setMaxDuty: "set_max_duty"
         case .record: "record"
@@ -40,7 +41,7 @@ public extension ClientMessage {
 
     private var fields: [(String, FieldValue)] {
         switch self {
-        case let .drive(drive):
+        case let .drive(drive), let .manualDrive(drive):
             return [("left", .float(drive.left)), ("right", .float(drive.right))]
         case let .estop(estop):
             return [("engaged", .bool(estop.engaged))]

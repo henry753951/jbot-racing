@@ -26,6 +26,10 @@ struct ClientEncodingTests {
     @Test func `writes each message with exactly the fields the racer expects`() throws {
         let cases: [(ClientMessage, NSDictionary)] = [
             (.drive(Drive(left: 0.5, right: -0.25)), ["type": "drive", "left": 0.5, "right": -0.25]),
+            (
+                .manualDrive(Drive(left: 0.5, right: -0.25)),
+                ["type": "manual_drive", "left": 0.5, "right": -0.25],
+            ),
             (.estop(Estop(engaged: true)), ["type": "estop", "engaged": true]),
             (.setMaxDuty(SetMaxDuty(maxDuty: 0.4)), ["type": "set_max_duty", "max_duty": 0.4]),
             (.record(RecordMessage(on: true, label: "lap_1")), ["type": "record", "on": true, "label": "lap_1"]),

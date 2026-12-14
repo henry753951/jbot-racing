@@ -101,7 +101,10 @@ public final class RacerLink {
     /// refuse, and for a message that cannot be encoded, which raises a notice.
     @discardableResult
     public func send(_ message: ClientMessage) -> Bool {
-        if case .drive = message, isEstopped { return false }
+        switch message {
+        case .drive, .manualDrive: if isEstopped { return false }
+        default: break
+        }
         guard let commandOutbox, let sensorOutbox else { return false }
         let text: String
         do {
@@ -117,7 +120,7 @@ public final class RacerLink {
             estopRequest = estop.engaged
             updateEstopped()
             commandOutbox.yield(text)
-        case .drive, .setMaxDuty, .record, .video:
+        case .drive, .manualDrive, .setMaxDuty, .record, .video:
             commandOutbox.yield(text)
         }
         return true
