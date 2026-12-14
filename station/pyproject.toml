@@ -1,0 +1,58 @@
+[project]
+name = "jbot-station"
+version = "0.1.0"
+description = "JBot Racing station: the laptop client and CLI for the racer."
+requires-python = ">=3.12"
+dependencies = [
+    "jbot-racing-wire",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+jbot-station = "jbot_station.cli:main"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17.7",
+]
+
+[tool.uv.sources]
+jbot-racing-wire = { path = "../wire", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jbot_station"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "BLE", "C4", "SIM", "RET", "PIE", "PTH",
+    "PT", "ASYNC", "RUF",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["jbot_racing_wire", "jbot_station"]
+
+[tool.pyright]
+include = ["src", "tests"]
+strict = ["src"]
+pythonVersion = "3.12"
+# wire ships no py.typed, so strict mode would refuse it as an installed library.
+extraPaths = ["src"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
