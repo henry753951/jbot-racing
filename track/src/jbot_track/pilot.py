@@ -18,6 +18,7 @@ from cv2.typing import MatLike
 from jbot_racing_wire import ClientMessage, Drive, Frame
 from jbot_station.client import RacerConnectionError
 from jbot_track.control import Command, Gains, command_for
+from jbot_track.course import UNMAPPED, CoursePosition
 from jbot_track.perception import ArcVoter, Vote, draw_vote
 
 FRAME_TIMEOUT_S: Final = 2.0
@@ -71,6 +72,8 @@ class Step:
     quality: float
     left: float
     right: float
+    segment: int | None
+    """The course segment the robot was in, counted from the start line; None off the map."""
 
 
 @dataclass(frozen=True)
@@ -152,13 +155,20 @@ class Pilot:
             await self._racer.send(_STOP)
 
     async def run(
-        self, gains: Gains, seconds: float, undo: bool = True, laps: int | None = None
+        self,
+        gains: Gains,
+        seconds: float,
+        undo: bool = True,
+        laps: int | None = None,
+        course: CoursePosition = UNMAPPED,
     ) -> Run:
         """Follow the road for `seconds`, then stop; with `laps`, stop sooner, `PAST_LINE_S`
         after the start line has come into view that many times (a line in view within
         `MIN_LAP_S` of the start is the one the robot starts on and does not count). On a
         loss, back out along the last `UNDO_S` of driving (`undo`) and carry on, or end the
-        run there. Raises PilotError when no frame arrives for `FRAME_TIMEOUT_S`."""
+        run there. `course` hears of the line, the losses and every frame driven, and gives
+        the gains each command is made with. Raises PilotError when no frame arrives for
+        `FRAME_TIMEOUT_S`."""
         loop = asyncio.get_running_loop()
         voter = ArcVoter(length=gains.look, unknown=gains.unknown, reach=gains.reach)
         start = loop.time()
@@ -184,8 +194,12 @@ class Pilot:
             now = loop.time()
             # Off the road, dark ground ahead is the floor, not the line.
             line = vote.start_line and vote.quality >= LOST_QUALITY and vote.best_dash >= NO_DASH
-            if line and not on_line and now - start - _last(crossings) >= MIN_LAP_S:
-                crossings.append(now - start)
+            if line and not on_line:
+                if now - start - _last(crossings) >= MIN_LAP_S:
+                    crossings.append(now - start)
+                    course.line()
+                elif not crossings:
+                    course.start()
             on_line = line
             if (
                 laps is not None
@@ -204,6 +218,7 @@ class Pilot:
                 command_at = now
                 if off_road >= LOST_FRAMES:
                     loss_times.append(now - start)
+                    course.lose()
                     if not undo:
                         break
                     await self._undo()
@@ -220,7 +235,8 @@ class Pilot:
                 if curvature is None
                 else gains.alpha * wanted + (1 - gains.alpha) * curvature
             )
-            command = command_for(gains, curvature, command, now - command_at)
+            course.step(curvature, now - command_at, command)
+            command = command_for(course.gains(gains), curvature, command, now - command_at)
             command_at = now
             self._close(sent, now)
             await self._racer.send(Drive(command.left, command.right))
@@ -236,6 +252,7 @@ class Pilot:
                     quality=vote.quality,
                     left=command.left,
                     right=command.right,
+                    segment=course.segment,
                 )
             )
             if self._snaps is not None and frame.seq % SNAP_EVERY == 0:

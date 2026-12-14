@@ -13,6 +13,15 @@ from jbot_racing_wire import Record
 from jbot_station.cli import DEFAULT_RACER, racer_url
 from jbot_station.client import RacerClient, RacerConnectionError, RacerError
 from jbot_track.control import Gains
+from jbot_track.course import (
+    UNMAPPED,
+    CourseError,
+    CourseLearner,
+    CoursePosition,
+    CourseTracker,
+    load_course,
+    save_course,
+)
 from jbot_track.pilot import Pilot, PilotError
 from jbot_track.tune import TUNABLE, Trial, tune
 
@@ -29,7 +38,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(f"--racer: {error}")
     try:
         asyncio.run(_follow(url, args) if args.command == "follow" else _tune(url, args))
-    except (PilotError, RacerError, RacerConnectionError) as error:
+    except (PilotError, RacerError, RacerConnectionError, CourseError) as error:
         print(f"jbot-track: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
@@ -42,11 +51,26 @@ async def _follow(url: str, args: argparse.Namespace) -> None:
     gains = _gains(args)
     if args.snaps is not None:
         args.snaps.mkdir(parents=True, exist_ok=True)
+    learn_to: Path | None = args.learn
+    learner = CourseLearner() if learn_to is not None else None
+    course: CoursePosition = UNMAPPED
+    if args.course is not None:
+        course = CourseTracker(load_course(args.course))
+    elif learner is not None:
+        course = learner
     async with _piloting(url, args.record, args.snaps) as pilot:
-        run = await pilot.run(gains, args.seconds, undo=not args.no_undo, laps=args.laps)
+        run = await pilot.run(
+            gains, args.seconds, undo=not args.no_undo, laps=args.laps, course=course
+        )
     print(json.dumps({"gains": asdict(gains), **asdict(run.summary())}))
     if args.log is not None:
         args.log.write_text(json.dumps([asdict(step) for step in run.steps]))
+    if learner is not None and learn_to is not None:
+        learned = learner.course()
+        save_course(learned, learn_to)
+        print(f"learned {len(learned.segments)} segments from {learner.laps} laps:")
+        for index, segment in enumerate(learned.segments):
+            print(f"{index:3d}  {segment.kind:8s}  {segment.length:.3f}")
 
 
 async def _tune(url: str, args: argparse.Namespace) -> None:
@@ -140,6 +164,20 @@ def _parser() -> argparse.ArgumentParser:
     )
     follow.add_argument("--snaps", type=Path, metavar="DIR", help="save every 15th frame's vote")
     follow.add_argument("--log", type=Path, metavar="FILE", help="write every step as JSON")
+    mapping = follow.add_mutually_exclusive_group()
+    mapping.add_argument(
+        "--learn",
+        type=Path,
+        metavar="FILE",
+        help="learn the course from the laps between start-line crossings (use --laps 3 or "
+        "more) and write it here",
+    )
+    mapping.add_argument(
+        "--course",
+        type=Path,
+        metavar="FILE",
+        help="drive with a learned course: each segment's boost, brake and base",
+    )
 
     search = commands.add_parser(
         "tune", parents=[common], help="search the gains; the gain options are the start"

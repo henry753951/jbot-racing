@@ -19,6 +19,7 @@ step (see "Known limits").
 | `src/jbot_track/perception.py` | `ground_view`, `green_mask`, `dash_mask`, `ArcVoter` and its `Vote`, `draw_vote` (debug overlay), `CURVATURES`, `VIEW` |
 | `src/jbot_track/control.py`    | `Gains`, `DEADBAND`, `compensate`, `base_minus_law` (law 0), `kinematic_law` (law 1), `command_for` |
 | `src/jbot_track/pilot.py`      | `Pilot` (frame pump, the loop, loss detection, undo, snapshots), `Run`, `Step`, `Summary`, `PilotError`, the `Racer` protocol |
+| `src/jbot_track/course.py`     | The learned course: `Course`, `Segment`, `SegmentSplitter`, `CourseLearner`, `CourseTracker`, the `CoursePosition` protocol, `UNMAPPED`, `load_course`, `save_course`, `CourseError` |
 | `src/jbot_track/tune.py`       | `tune` (coordinate search), `cost`, `neighbours`, `Trial`, `TUNABLE`      |
 | `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`                        |
 | `tests/frames/`                | Corrected camera frames from lab runs: `on_road`, `start_line`, `hairpin`, `island_near`, `island_deep` |
@@ -42,6 +43,7 @@ racer's duty, [-1, 1].
 | See what the voter saw                         | `draw_vote(bgr, voter, vote)`, or `jbot-track follow --snaps DIR` |
 | Wheel duty from a curvature                    | `command_for(gains, curvature, previous, elapsed)`; `compensate(c)` for the deadband |
 | Drive the loop for a while                     | `async with Pilot(racer, snaps) as pilot: run = await pilot.run(gains, seconds)` |
+| Gains that depend on where the robot is on the lap | `pilot.run(..., course=CourseTracker(load_course(path)))`; learn one with `course=CourseLearner()`, then `learner.course()` |
 | Score a run                                    | `run.summary()`, `tune.cost(summary)`                            |
 | A racer in tests                               | `ScriptedRacer` in `tests/test_pilot.py`: serves given JPEGs as frames, keeps what was sent |
 | A real frame in tests                          | the `frame` fixture in `tests/conftest.py`: `frame("hairpin")`   |
@@ -65,6 +67,14 @@ The camera picture is the racer's corrected one (undistorted, 640x480,
    coordinate search from the given gains (or the defaults). Each trial
    prints a JSON line; `--out` is rewritten after every trial with the best
    so far. Cost: `rms_lateral + 0.4 * losses + 0.3 * jitter`.
+4. `just track --racer ROBOT follow --laps 3 --seconds 120 --learn course.json`
+   from a standing start just behind the line: learns the course from laps 2
+   and 3 (between counted crossings), refuses laps that disagree, writes the
+   segments with their lengths in command-seconds and prints them. Edit the
+   file: `boost` on a straight (cut for its last `brake` fraction), `base` on
+   a turn (also used in the brake zone before it). Then `follow --laps 3
+   --course course.json`; the step log's `segment` shows where the tracker
+   placed the robot (null when lost: the run's gains until the next crossing).
 
 `just racer-dev` gives a simulated racer whose picture is not the poster: the
 CLI runs end to end against it, every frame is a loss.

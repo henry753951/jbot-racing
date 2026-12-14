@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -8,7 +9,8 @@ from cv2.typing import MatLike
 
 from jbot_racing_wire import ClientMessage, Drive, Frame, Video
 from jbot_track import pilot as pilot_module
-from jbot_track.control import Gains
+from jbot_track.control import Gains, compensate
+from jbot_track.course import Course, CourseLearner, CourseTracker
 from jbot_track.pilot import FRAME_TIMEOUT_S, LOST_FRAMES, NO_DASH_FRAMES, Pilot, PilotError
 
 Frames = Callable[[str], MatLike]
@@ -143,3 +145,29 @@ async def test_a_tight_turn_keeps_turning_when_the_dashes_leave_the_view(frame: 
     assert turning
     assert held
     assert all(step.curvature == pytest.approx(turning[-1].curvature) for step in held)
+
+
+async def test_it_learns_the_course_and_then_boosts_where_the_course_says(
+    frame: Frames, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pilot_module, "MIN_LAP_S", 0.4)
+    monkeypatch.setattr(pilot_module, "PAST_LINE_S", 0.1)
+    road, turn, line = jpeg(frame("on_road")), jpeg(frame("hairpin")), jpeg(frame("start_line"))
+    lap = [road] * 8 + [turn] * 10 + [road] * 8 + [line] * 3
+    # It starts on the line; laps 2 and 3 run from one crossing to the next.
+    pictures = [line] * 3 + lap * 3 + [road] * 30
+    learner = CourseLearner()
+    async with Pilot(ScriptedRacer(pictures)) as pilot:
+        await pilot.run(Gains(), seconds=10.0, laps=3, course=learner)
+    course = learner.course()
+    assert [segment.kind for segment in course.segments] == ["straight", "right", "straight"]
+
+    first, *rest = course.segments
+    tracker = CourseTracker(Course((replace(first, boost=0.05), *rest)))
+    async with Pilot(ScriptedRacer(pictures)) as pilot:
+        run = await pilot.run(Gains(), seconds=10.0, laps=2, course=tracker)
+    assert all(step.segment is not None for step in run.steps)
+    assert {step.segment for step in run.steps} == {0, 1, 2}
+    unboosted = compensate(Gains().base)
+    assert any(step.segment == 0 and step.left > unboosted + 0.02 for step in run.steps)
+    assert all(step.left <= unboosted + 1e-9 for step in run.steps if step.segment == 2)
