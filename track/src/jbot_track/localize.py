@@ -70,7 +70,7 @@ def wheel_motion(drives: Sequence[DriveRecord], start: float, end: float) -> tup
     """Forward travel, marker sides, and turn, radians to the right, that the motor duties in
     `drives` (ordered by time) give between times `start` and `end`."""
     forward = turn = 0.0
-    for drive, after in zip(drives, [*drives[1:], None], strict=True):
+    for drive, after in zip(drives, [*drives[1:], None], strict=False):
         until = after.t if after is not None else end
         span = min(until, end) - max(drive.t, start)
         if span <= 0:

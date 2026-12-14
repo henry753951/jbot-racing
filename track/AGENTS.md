@@ -24,7 +24,7 @@ step (see "Known limits").
 | `src/jbot_track/trackmap.py`   | The poster as a map (`maps/poster.jpg`, `maps/poster.json`): `load_poster`, `TrackMap` (track pose to map pose, centreline curvature, distance-to-colour fields), `PIXELS_PER_SIDE` |
 | `src/jbot_track/localize.py`   | `Localizer` (particle filter: where on the poster, as s along the track, offset, heading), `Estimate`, `wheel_motion` |
 | `src/jbot_track/replay.py`     | `replay` (localize a recorded run), `write_video` (camera, vote, map and curvature strip as an mp4) |
-| `src/jbot_track/race.py`       | `race` (a run for the phone: wait for the start line, count down, drive, report `RunStatus`), `Preset`, `load_preset`, `PRESETS_SHIPPED` |
+| `src/jbot_track/race.py`       | `race` (a run for the phone: wait for the start line, count down, drive, report `RunStatus`; the localizer on a worker thread at most every 0.15 s reports `MapPose`), `Preset`, `load_preset`, `PRESETS_SHIPPED` |
 | `presets.json`                 | The presets the phone can start: name, mode, description, gains (the rest default), optional `course` (relative to this file) |
 | `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`, `replay`, `race`      |
 | `tests/frames/`                | Corrected camera frames from lab runs: `on_road`, `start_line`, `hairpin`, `island_near`, `island_deep` |

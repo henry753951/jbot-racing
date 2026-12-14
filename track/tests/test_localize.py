@@ -24,3 +24,7 @@ def test_only_the_asked_interval_counts() -> None:
     whole, _ = wheel_motion(drives, 0.0, 2.0)
     second_half, _ = wheel_motion(drives, 1.5, 2.0)
     assert second_half == pytest.approx(whole / 2)
+
+
+def test_no_commands_yet_is_no_motion() -> None:
+    assert wheel_motion([], 0.0, 1.0) == (0.0, 0.0)

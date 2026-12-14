@@ -79,7 +79,8 @@ class Step:
 @dataclass(frozen=True)
 class Progress:
     """Where a run is, after each frame: seconds since it started, the start-line crossings
-    so far (seconds since the start), the losses so far, and the frame's vote."""
+    so far (seconds since the start), the losses so far, the frame's vote and the frame
+    itself, decoded."""
 
     t: float
     crossings: list[float]
@@ -87,6 +88,7 @@ class Progress:
     curvature: float
     quality: float
     start_line: bool
+    picture: MatLike
 
 
 type ProgressReport = Callable[[Progress], Awaitable[None]]
@@ -221,7 +223,13 @@ class Pilot:
             if progress is not None:
                 await progress(
                     Progress(
-                        now - start, crossings, len(loss_times), vote.curvature, vote.quality, line
+                        now - start,
+                        crossings,
+                        len(loss_times),
+                        vote.curvature,
+                        vote.quality,
+                        line,
+                        image,
                     )
                 )
             if (
@@ -285,9 +293,10 @@ class Pilot:
             seconds=loop.time() - start, steps=steps, loss_times=loss_times, crossings=crossings
         )
 
-    async def look(self, gains: Gains) -> AsyncGenerator[tuple[Vote, bool]]:
-        """Vote on every fresh frame without driving: each vote and whether it shows the start
-        line just ahead, as `run` counts one. Raises PilotError as `run` does."""
+    async def look(self, gains: Gains) -> AsyncGenerator[tuple[MatLike, Vote, bool]]:
+        """Vote on every fresh frame without driving: each decoded frame, its vote and whether
+        it shows the start line just ahead, as `run` counts one. Raises PilotError as `run`
+        does."""
         voter = ArcVoter(length=gains.look, unknown=gains.unknown, reach=gains.reach)
         seq = -1
         while True:
@@ -297,7 +306,7 @@ class Pilot:
             if image is None:
                 raise PilotError(f"frame {frame.seq} is not a JPEG")
             vote = voter.vote(image)
-            yield vote, _is_start_line(vote)
+            yield image, vote, _is_start_line(vote)
 
     def _close(self, sent: tuple[float, float, float] | None, now: float) -> None:
         """Put the command sent at `sent[2]`, which held until `now`, into the history."""

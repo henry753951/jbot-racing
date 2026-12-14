@@ -46,7 +46,7 @@ async def test_look_sees_the_start_line_without_driving(frame: Frames) -> None:
     racer = ScriptedRacer([jpeg(frame("start_line"))])
     async with Pilot(racer) as pilot:
         votes = pilot.look(Gains())
-        _, line = await anext(votes)
+        _, _, line = await anext(votes)
         await votes.aclose()
     assert line
     assert racer.drives[:-1] == []
