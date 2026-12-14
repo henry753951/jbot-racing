@@ -1,0 +1,21 @@
+[
+  {
+    "name": "follow-h15",
+    "mode": "follow",
+    "description": "Follow the dashes, zero losses first: h15's gains (3 laps in 55.5 s, no losses).",
+    "gains": {"base": 0.15, "steer": 0.049, "slow": 0.052, "alpha": 0.8, "look": 2.0}
+  },
+  {
+    "name": "follow-default",
+    "mode": "follow",
+    "description": "Follow the dashes with the default gains (base 0.18).",
+    "gains": {}
+  },
+  {
+    "name": "course-map1",
+    "mode": "course",
+    "description": "Learned course map: faster on straights, slower into turns. Uses runs/course-map1.json on the robot.",
+    "gains": {"base": 0.15, "steer": 0.049, "slow": 0.052, "alpha": 0.8, "look": 2.0},
+    "course": "runs/course-map1.json"
+  }
+]

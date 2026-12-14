@@ -4,7 +4,7 @@
 import asyncio
 import math
 from collections import deque
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,6 +74,22 @@ class Step:
     right: float
     segment: int | None
     """The course segment the robot was in, counted from the start line; None off the map."""
+
+
+@dataclass(frozen=True)
+class Progress:
+    """Where a run is, after each frame: seconds since it started, the start-line crossings
+    so far (seconds since the start), the losses so far, and the frame's vote."""
+
+    t: float
+    crossings: list[float]
+    losses: int
+    curvature: float
+    quality: float
+    start_line: bool
+
+
+type ProgressReport = Callable[[Progress], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -161,13 +177,15 @@ class Pilot:
         undo: bool = True,
         laps: int | None = None,
         course: CoursePosition = UNMAPPED,
+        progress: ProgressReport | None = None,
     ) -> Run:
         """Follow the road for `seconds`, then stop; with `laps`, stop sooner, `PAST_LINE_S`
         after the start line has come into view that many times (a line in view within
         `MIN_LAP_S` of the start is the one the robot starts on and does not count). On a
         loss, back out along the last `UNDO_S` of driving (`undo`) and carry on, or end the
         run there. `course` hears of the line, the losses and every frame driven, and gives
-        the gains each command is made with. Raises PilotError when no frame arrives for
+        the gains each command is made with; `progress`, if given, hears after every frame.
+        Raises PilotError when no frame arrives for
         `FRAME_TIMEOUT_S`."""
         loop = asyncio.get_running_loop()
         voter = ArcVoter(length=gains.look, unknown=gains.unknown, reach=gains.reach)
@@ -192,8 +210,7 @@ class Pilot:
                 raise PilotError(f"frame {frame.seq} is not a JPEG")
             vote = voter.vote(image, curvature, gains.smooth)
             now = loop.time()
-            # Off the road, dark ground ahead is the floor, not the line.
-            line = vote.start_line and vote.quality >= LOST_QUALITY and vote.best_dash >= NO_DASH
+            line = _is_start_line(vote)
             if line and not on_line:
                 if now - start - _last(crossings) >= MIN_LAP_S:
                     crossings.append(now - start)
@@ -201,6 +218,12 @@ class Pilot:
                 elif not crossings:
                     course.start()
             on_line = line
+            if progress is not None:
+                await progress(
+                    Progress(
+                        now - start, crossings, len(loss_times), vote.curvature, vote.quality, line
+                    )
+                )
             if (
                 laps is not None
                 and len(crossings) >= laps
@@ -262,6 +285,20 @@ class Pilot:
             seconds=loop.time() - start, steps=steps, loss_times=loss_times, crossings=crossings
         )
 
+    async def look(self, gains: Gains) -> AsyncGenerator[tuple[Vote, bool]]:
+        """Vote on every fresh frame without driving: each vote and whether it shows the start
+        line just ahead, as `run` counts one. Raises PilotError as `run` does."""
+        voter = ArcVoter(length=gains.look, unknown=gains.unknown, reach=gains.reach)
+        seq = -1
+        while True:
+            frame = await self._next_frame(after=seq)
+            seq = frame.seq
+            image = cv2.imdecode(np.frombuffer(frame.jpeg, np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                raise PilotError(f"frame {frame.seq} is not a JPEG")
+            vote = voter.vote(image)
+            yield vote, _is_start_line(vote)
+
     def _close(self, sent: tuple[float, float, float] | None, now: float) -> None:
         """Put the command sent at `sent[2]`, which held until `now`, into the history."""
         if sent is not None:
@@ -315,6 +352,11 @@ class Pilot:
         height = image.shape[0]
         view = cv2.resize(view, (height * 4 // 3, height))
         cv2.imwrite(str(self._snaps / f"{seq:06d}.jpg"), np.hstack([image, view]))
+
+
+def _is_start_line(vote: Vote) -> bool:
+    # Off the road, dark ground ahead is the floor, not the line.
+    return vote.start_line and vote.quality >= LOST_QUALITY and vote.best_dash >= NO_DASH
 
 
 def _last(crossings: list[float]) -> float:

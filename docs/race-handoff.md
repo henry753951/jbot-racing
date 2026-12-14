@@ -95,6 +95,19 @@
   - 要換參數：`just racer-start jetbot@IP --max-duty 0.7`。
   - 看 log：`just racer-log jetbot@IP`。
   - 不要再用 `nohup` 或手動啟動第二個 racer，會搶相機。
+- `just racer-deploy` 現在也會把 `station/`、`track/`（車上的 pilot）同步上車，但 `track/runs` 不會動。
+  - 2026-12-14 部署前，車上的 `track/src/jbot_track/control.py` 有一個沒推上 git 的改動：`DEADBAND` 是 0.09（main 上是 0.07）。
+  - 部署後已經手動改回 0.09，車上的行為沒變。
+  - 部署前的備份在車上 `~/track-station-backup-20261214.tgz`。
+  - 這個值請推上 main，或寫進 `track/presets.json` 的某個 preset；否則下次有人 deploy 就會被蓋回 0.07。
+- 手機可以直接開跑：
+  - App 的 Race 頁面列出 `track/presets.json` 裡的 preset，選好 preset、圈數、要不要錄影，然後按 Start。
+  - racer 會在車上跑 `jbot-track race`：
+    1. 先等車子放到起跑線後面（看到起跑線約 0.5 秒）；
+    2. 倒數 3 秒；
+    3. 開始跑，即時回報圈數、單圈時間、失誤次數。
+  - 停止、急停、或開跑的手機斷線，都會立刻停車。
+  - 新策略或新參數：在 `track/presets.json` 加一筆再 deploy，手機重連後就會出現。
 - 部署 track 到車上：`tools/deploy_track.sh`。它把 wire、station、track 打包用 ssh 傳到 `~/jbot-racing`，再跑 `uv sync --no-dev --locked`。
 - 在車上開跑：`tools/run_pilot.sh 標籤 延遲秒數 最長秒數 圈數 [參數...]`，例如：
   `run_pilot.sh h15 2 150 3 --base 0.15 --steer 0.049 --slow 0.052 --alpha 0.8 --look 2.0`

@@ -23,6 +23,7 @@ from jbot_track.course import (
     save_course,
 )
 from jbot_track.pilot import Pilot, PilotError
+from jbot_track.race import PRESETS_SHIPPED, PresetError, load_preset, race
 from jbot_track.replay import write_video
 from jbot_track.tune import TUNABLE, Trial, tune
 
@@ -39,14 +40,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         url = racer_url(args.racer)
     except ValueError as error:
         parser.error(f"--racer: {error}")
+    commands = {"follow": _follow, "tune": _tune, "race": _race}
     try:
-        asyncio.run(_follow(url, args) if args.command == "follow" else _tune(url, args))
-    except (PilotError, RacerError, RacerConnectionError, CourseError) as error:
+        asyncio.run(commands[args.command](url, args))
+    except (PilotError, RacerError, RacerConnectionError, CourseError, PresetError) as error:
         print(f"jbot-track: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("jbot-track: interrupted", file=sys.stderr)
         return 130
+    except asyncio.CancelledError:
+        # `race` on SIGTERM: the motors and the recording are stopped on the way out.
+        print("jbot-track: stopped", file=sys.stderr)
+        return 143
     return 0
 
 
@@ -74,6 +80,11 @@ async def _follow(url: str, args: argparse.Namespace) -> None:
         print(f"learned {len(learned.segments)} segments from {learner.laps} laps:")
         for index, segment in enumerate(learned.segments):
             print(f"{index:3d}  {segment.kind:8s}  {segment.length:.3f}")
+
+
+async def _race(url: str, args: argparse.Namespace) -> None:
+    preset = load_preset(args.presets, args.preset)
+    await race(url, preset, args.laps, args.run, args.record)
 
 
 async def _tune(url: str, args: argparse.Namespace) -> None:
@@ -203,6 +214,22 @@ def _parser() -> argparse.ArgumentParser:
     replaying.add_argument(
         "--every", type=int, default=2, help="keep every Nth frame (default: %(default)s)"
     )
+
+    racing = commands.add_parser(
+        "race",
+        help="what the racer runs for the phone: wait for the start line, count down, drive "
+        "the laps, report RunStatus",
+    )
+    racing.add_argument("--preset", required=True, help="a preset's name in --presets")
+    racing.add_argument(
+        "--presets",
+        type=Path,
+        default=PRESETS_SHIPPED,
+        help="presets file (default: presets.json beside this package)",
+    )
+    racing.add_argument("--laps", type=int, default=1, help="default: %(default)s")
+    racing.add_argument("--run", default="phone", help="the run's name, also its record label")
+    racing.add_argument("--record", action="store_true", help="record the run on the robot")
 
     search = commands.add_parser(
         "tune", parents=[common], help="search the gains; the gain options are the start"

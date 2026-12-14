@@ -24,7 +24,9 @@ step (see "Known limits").
 | `src/jbot_track/trackmap.py`   | The poster as a map (`maps/poster.jpg`, `maps/poster.json`): `load_poster`, `TrackMap` (track pose to map pose, centreline curvature, distance-to-colour fields), `PIXELS_PER_SIDE` |
 | `src/jbot_track/localize.py`   | `Localizer` (particle filter: where on the poster, as s along the track, offset, heading), `Estimate`, `wheel_motion` |
 | `src/jbot_track/replay.py`     | `replay` (localize a recorded run), `write_video` (camera, vote, map and curvature strip as an mp4) |
-| `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`, `replay`              |
+| `src/jbot_track/race.py`       | `race` (a run for the phone: wait for the start line, count down, drive, report `RunStatus`), `Preset`, `load_preset`, `PRESETS_SHIPPED` |
+| `presets.json`                 | The presets the phone can start: name, mode, description, gains (the rest default), optional `course` (relative to this file) |
+| `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`, `replay`, `race`      |
 | `tests/frames/`                | Corrected camera frames from lab runs: `on_road`, `start_line`, `hairpin`, `island_near`, `island_deep` |
 
 Units everywhere: ground in marker sides (the side of the poster's ArUco
@@ -49,6 +51,7 @@ racer's duty, [-1, 1].
 | Gains that depend on where the robot is on the lap | `pilot.run(..., course=CourseTracker(load_course(path)))`; learn one with `course=CourseLearner()`, then `learner.course()` |
 | Where the robot is on the poster               | `Localizer(load_poster()).step(bgr, *wheel_motion(drives, last_t, t), start_line)` |
 | Look at a recorded run                         | `jbot-track replay RUN_DIR` writes `RUN_DIR.mp4`                 |
+| A run the phone starts                         | add a preset to `presets.json`; the racer offers it after `Hello` and runs `jbot-track race --preset NAME` on the robot. `Pilot.run(..., progress=...)` hears every frame, `Pilot.look(gains)` votes without driving |
 | Score a run                                    | `run.summary()`, `tune.cost(summary)`                            |
 | A racer in tests                               | `ScriptedRacer` in `tests/test_pilot.py`: serves given JPEGs as frames, keeps what was sent |
 | A real frame in tests                          | the `frame` fixture in `tests/conftest.py`: `frame("hairpin")`   |
