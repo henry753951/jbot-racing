@@ -33,7 +33,7 @@ final class InMemoryTransport: RacerTransport {
         if refused {
             throw URLError(.cannotConnectToHost)
         }
-        let (toRacer, toRacerContinuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let (toRacer, toRacerContinuation) = AsyncThrowingStream.makeStream(of: SocketMessage.self)
         let (toClient, toClientContinuation) = AsyncThrowingStream.makeStream(of: SocketMessage.self)
         acceptor.yield(RacerPeer(incoming: toRacer, outgoing: toClientContinuation))
         return InMemoryConnection(incoming: toClient, outgoing: toRacerContinuation)
@@ -42,10 +42,10 @@ final class InMemoryTransport: RacerTransport {
 
 private struct InMemoryConnection: RacerConnection {
     let incoming: AsyncThrowingStream<SocketMessage, any Error>
-    let outgoing: AsyncThrowingStream<String, any Error>.Continuation
+    let outgoing: AsyncThrowingStream<SocketMessage, any Error>.Continuation
 
-    func send(_ text: String) async throws {
-        outgoing.yield(text)
+    func send(_ message: SocketMessage) async throws {
+        outgoing.yield(message)
     }
 
     func close() {
@@ -55,19 +55,36 @@ private struct InMemoryConnection: RacerConnection {
 
 /// Plays the racer on one connection.
 actor RacerPeer {
-    private var incoming: AsyncThrowingStream<String, any Error>.AsyncIterator
+    private var incoming: AsyncThrowingStream<SocketMessage, any Error>.AsyncIterator
     private let outgoing: AsyncThrowingStream<SocketMessage, any Error>.Continuation
 
     init(
-        incoming: AsyncThrowingStream<String, any Error>,
+        incoming: AsyncThrowingStream<SocketMessage, any Error>,
         outgoing: AsyncThrowingStream<SocketMessage, any Error>.Continuation,
     ) {
         self.incoming = incoming.makeAsyncIterator()
         self.outgoing = outgoing
     }
 
-    /// The next text message from the client, or nil once it closed the connection.
+    /// The next text message from the client, passing over binary ones, or nil once it
+    /// closed the connection.
     func next() async throws -> String? {
+        while let message = try await nextMessage() {
+            if case let .text(text) = message { return text }
+        }
+        return nil
+    }
+
+    /// The next binary message from the client, passing over text ones, or nil once it
+    /// closed the connection.
+    func nextBinary() async throws -> Data? {
+        while let message = try await nextMessage() {
+            if case let .binary(data) = message { return data }
+        }
+        return nil
+    }
+
+    private func nextMessage() async throws -> SocketMessage? {
         var iterator = incoming
         defer { incoming = iterator }
         return try await iterator.next(isolation: self)

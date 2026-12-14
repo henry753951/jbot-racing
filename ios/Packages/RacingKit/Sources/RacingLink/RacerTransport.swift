@@ -7,7 +7,7 @@ public protocol RacerTransport: Sendable {
     func connect(to address: RacerAddress) async throws -> any RacerConnection
 }
 
-/// One WebSocket message: JSON text, or a binary camera frame.
+/// One WebSocket message: JSON text, or a binary camera frame or overhead picture.
 public enum SocketMessage: Equatable, Sendable {
     case text(String)
     case binary(Data)
@@ -19,7 +19,7 @@ public protocol RacerConnection: Sendable {
     /// when the connection fails.
     var incoming: AsyncThrowingStream<SocketMessage, any Error> { get }
 
-    func send(_ text: String) async throws
+    func send(_ message: SocketMessage) async throws
 
     func close()
 }
@@ -114,8 +114,11 @@ private final class WebSocketConnection: RacerConnection {
         }
     }
 
-    func send(_ text: String) async throws {
-        try await task.send(.string(text))
+    func send(_ message: SocketMessage) async throws {
+        switch message {
+        case let .text(text): try await task.send(.string(text))
+        case let .binary(data): try await task.send(.data(data))
+        }
     }
 
     func close() {

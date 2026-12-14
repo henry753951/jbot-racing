@@ -115,6 +115,60 @@ struct RacerLinkTests {
         link.disconnect()
     }
 
+    @Test func `asks for overhead pictures while they are consumed, also after a reconnect`() async throws {
+        let overhead = link.overheadFrames()
+        let racer = try await connectedRacer(link, transport)
+        let on = try ClientText(#require(await racer.next()))
+        #expect(on.type == "overhead" && on.fields["on"] as? Bool == true)
+
+        await racer.close()
+        var peers = transport.peers.makeAsyncIterator()
+        let second = try #require(await peers.next())
+        let resent = try ClientText(#require(await second.next()))
+        #expect(resent.type == "overhead" && resent.fields["on"] as? Bool == true)
+        withExtendedLifetime(overhead) {}
+        link.disconnect()
+    }
+
+    @Test func `stops overhead pictures when the last consumer goes`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        let consumer = Task { for await _ in link.overheadFrames() {} }
+        let on = try ClientText(#require(await racer.next()))
+        #expect(on.type == "overhead" && on.fields["on"] as? Bool == true)
+
+        consumer.cancel()
+        let off = try ClientText(#require(await racer.next()))
+        #expect(off.type == "overhead" && off.fields["on"] as? Bool == false)
+        link.disconnect()
+    }
+
+    @Test func `hands overhead pictures and camera frames each to their own consumers`() async throws {
+        let frames = link.frames()
+        let overhead = link.overheadFrames()
+        let racer = try await connectedRacer(link, transport)
+        let camera = Frame(seq: 7, t: 1.5, jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9]))
+        let above = Frame(seq: 3, t: 1_797_248_000.25, jpeg: Data([0xFF, 0xD8, 0xAB]))
+
+        await racer.sendBinary(above.encodedOverhead())
+        await racer.sendBinary(camera.encoded())
+        var frameIterator = frames.makeAsyncIterator()
+        var overheadIterator = overhead.makeAsyncIterator()
+        #expect(await frameIterator.next() == camera)
+        #expect(await overheadIterator.next() == above)
+        link.disconnect()
+    }
+
+    @Test func `sends an overhead picture as a tagged binary message once connected`() async throws {
+        let picture = Frame(seq: 0, t: 1_797_248_000.25, jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9]))
+        #expect(!link.sendOverhead(picture))
+
+        let racer = try await connectedRacer(link, transport)
+        #expect(link.sendOverhead(picture))
+        let data = try #require(await racer.nextBinary())
+        #expect(try Frame(decodingOverhead: data) == picture)
+        link.disconnect()
+    }
+
     @Test func `surfaces refusals once while they repeat`() async throws {
         let racer = try await connectedRacer(link, transport)
         try await racer.sendError("unknown type 'imu'")

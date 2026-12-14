@@ -24,13 +24,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "JBot Racing uses the back camera to track the phone’s position and read the markers around the track."
+            "value": "JBot Racing uses the back camera to track the phone’s position and read the markers around the track, and to send an overhead view of the track to the racer."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "JBot Racing 使用後鏡頭追蹤手機的位置，並讀取賽道周圍的標記。"
+            "value": "JBot Racing 使用後鏡頭追蹤手機的位置、讀取賽道周圍的標記，並將賽道的俯視畫面傳送給賽車程式。"
           }
         }
       }

@@ -7,9 +7,11 @@ import SwiftUI
 /// Autonomous laps on the robot's onboard pilot: pick a preset, the number of laps and
 /// whether to record, start, then follow the run live and read its result. The racer drives
 /// the run; this screen only asks for it and stops it. Present it in a sheet over the drive
-/// screen, which keeps the emergency stop.
-public struct RaceView: View {
+/// screen, which keeps the emergency stop. `overheadFeed` shows the racer's overhead
+/// pictures at most the given height.
+public struct RaceView<OverheadFeed: View>: View {
     private let link: RacerLink
+    private let overheadFeed: (_ maxHeight: CGFloat?) -> OverheadFeed
     @Binding private var presetName: String
     @Binding private var laps: Int
     @Binding private var record: Bool
@@ -20,8 +22,15 @@ public struct RaceView: View {
     @State private var liveView = LiveView.map
     @Environment(\.dismiss) private var dismiss
 
-    public init(link: RacerLink, presetName: Binding<String>, laps: Binding<Int>, record: Binding<Bool>) {
+    public init(
+        link: RacerLink,
+        presetName: Binding<String>,
+        laps: Binding<Int>,
+        record: Binding<Bool>,
+        @ViewBuilder overheadFeed: @escaping (_ maxHeight: CGFloat?) -> OverheadFeed,
+    ) {
         self.link = link
+        self.overheadFeed = overheadFeed
         _presetName = presetName
         _laps = laps
         _record = record
@@ -35,6 +44,7 @@ public struct RaceView: View {
                         Picker("Show", selection: $liveView) {
                             Text("Map").tag(LiveView.map)
                             Text("Pilot View").tag(LiveView.pilot)
+                            Text("Overhead").tag(LiveView.overhead)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
@@ -46,6 +56,13 @@ public struct RaceView: View {
                         RaceMapSection(link: link, runID: run.run, isLive: true, maxHeight: mapMaxHeight)
                     case .pilot:
                         RacePilotViewSection(link: link, runID: run.run, maxHeight: mapMaxHeight)
+                    case .overhead:
+                        Section {
+                            overheadFeed(mapMaxHeight)
+                                .padding(.vertical, Spacing.xSmall)
+                        } header: {
+                            Text("Overhead")
+                        }
                     }
                     ActiveRunSections(run: run)
                 } else if let run = link.run, run.run != dismissedRun, drivesLaps(run) {
@@ -102,6 +119,7 @@ public struct RaceView: View {
     private enum LiveView {
         case map
         case pilot
+        case overhead
     }
 }
 
@@ -481,5 +499,7 @@ private extension RunPhase {
 }
 
 #Preview {
-    RaceView(link: RacerLink(), presetName: .constant(""), laps: .constant(1), record: .constant(false))
+    RaceView(link: RacerLink(), presetName: .constant(""), laps: .constant(1), record: .constant(false)) { _ in
+        Text(verbatim: "Overhead")
+    }
 }

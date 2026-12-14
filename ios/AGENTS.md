@@ -3,7 +3,8 @@
 JBot Racing: a SwiftUI remote for the racer. It shows the robot camera full
 screen, drives with a stick, latches the e-stop, starts and stops recording,
 and streams the phone's own sensors (IMU, ARKit pose, printed codes) to the
-racer when the phone rides on the robot. iOS 26+, Swift 6 language mode,
+racer when the phone rides on the robot. A second phone on a stand above the
+track can send its ultra-wide camera to the racer as the overhead camera. iOS 26+, Swift 6 language mode,
 Liquid Glass. The app target in `App/` is only the composition root;
 everything else is a module in the local package `Packages/RacingKit`.
 
@@ -14,19 +15,21 @@ is no hub, no discovery and no token: the address is typed once and saved.
 
 | Module                | What                                                                 |
 | --------------------- | -------------------------------------------------------------------- |
-| `RacingWire`          | The app's mirror of the wire: message structs, strict JSON encode/decode, binary camera frames, run label rule. No dependencies. |
-| `RacingLink`          | `RacerLink`: connect, reconnect with backoff, silence watchdog, newest state, notices from racer errors (coalesced), e-stop latch, camera frames with video on/off by consumer count. `RacerAddress` (typed address, saved in `UserDefaults`). `DriveSender` and stick mixing. Transport behind `RacerTransport`. |
+| `RacingWire`          | The app's mirror of the wire: message structs, strict JSON encode/decode, binary camera frames and overhead pictures, run label rule. No dependencies. |
+| `RacingLink`          | `RacerLink`: connect, reconnect with backoff, silence watchdog, newest state, notices from racer errors (coalesced), e-stop latch, camera frames with video on/off by consumer count, overhead pictures both ways (sent newest only; received like camera frames). `RacerAddress` (typed address, saved in `UserDefaults`). `DriveSender` and stick mixing. Transport behind `RacerTransport`. |
 | `RacingMotion`        | CoreMotion device motion as `imu` samples behind `MotionSource`, with `SimulatedMotionSource`; `MotionStream` streams and shows the yaw rate. |
 | `RacingTracking`      | ARKit world tracking (gravity, horizontal planes) and DataMatrix/QR/Aztec codes placed on the floor, behind `TrackingSession`, with `SimulatedTrackingSession`; pure raycast geometry in `TrackingGeometry.swift`. |
 | `RacingDesign`        | Tokens and Liquid Glass primitives, the stick and the e-stop button. The only place glass APIs appear. |
 | `RacingPilotView`     | `PilotViewPanel`: what the onboard pilot sees (`pilot_view`): the ground ahead from above, the candidate arcs by score, the chosen arc, and steering, match, dash and wheel readouts. `MatchGrade` colours and titles. |
 | `FeatureDrive`        | Main screen: robot camera, status chips, duty readout (opens drive tuning with a zoom), notices, stick, e-stop, Race button, and the pilot view over the camera (runs the racer's "watch" preset while open, if no other run is going). |
 | `FeatureControlPanel` | Controls sheet: racer address and connection, recording, phone sensors. Drive tuning (`DriveTuningPanel`, also pushed from Controls): live wheel duty, stick layout, throttle curve, steering, stick scale, max duty, wheel ramp, wheel calibration (the "calibrate" preset and its result), onboard pilot presets. |
-| `FeatureRace`         | Race sheet: start autonomous laps (presets that drive laps), follow the run live on the poster map or in the pilot view, stop it, read the result and lap times. Bundles the poster map (`Resources/poster.jpg`, `poster.json`). |
+| `FeatureRace`         | Race sheet: start autonomous laps (presets that drive laps), follow the run live on the poster map, in the pilot view or from the overhead camera (a view the app passes in), stop it, read the result and lap times. Bundles the poster map (`Resources/poster.jpg`, `poster.json`). |
+| `FeatureOverhead`     | Overhead camera: `OverheadCameraView`, the full-screen screen that sends this phone's ultra-wide camera to the racer (opened from Controls), with the camera behind `OverheadCamera` (`DeviceOverheadCamera`, `SimulatedOverheadCamera`); `OverheadFeed`, the racer's overhead pictures for the Race sheet. |
 
 Dependency rule, enforced by `Package.swift`: features depend on
 `RacingDesign`, `RacingPilotView`, `RacingLink`, `RacingMotion`,
-`RacingTracking` and `RacingWire`, never on each other. `RacingLink`,
+`RacingTracking` and `RacingWire`, never on each other (`FeatureOverhead` uses only
+`RacingDesign`, `RacingLink` and `RacingWire`). `RacingLink`,
 `RacingMotion` and `RacingTracking` depend only on `RacingWire`;
 `RacingPilotView` only on `RacingDesign` and `RacingWire`; `RacingWire` and
 `RacingDesign` depend on nothing. The app target wires features together through bindings
@@ -52,6 +55,9 @@ sends them.
 | Send a message to the racer            | `RacerLink.send(_:)`; `engageEstop()` / `releaseEstop()` for the e-stop |
 | Racer state, hello, connection, notices | `RacerLink.latest`, `.hello`, `.state`, `.notice`         |
 | Camera frames                          | `RacerLink.frames()`, newest only; video is on while any consumer iterates |
+| Overhead pictures from the racer       | `RacerLink.overheadFrames()`, like `frames()`; `OverheadFeed` in `FeatureOverhead` shows them |
+| Send this phone's overhead picture     | `RacerLink.sendOverhead(_:)`, newest only; `OverheadCamera` takes the pictures |
+| Binary frame / overhead picture bytes  | `Frame(decoding:)`, `Frame(decodingOverhead:)`, `Frame.isOverhead(_:)`, `.encoded()`, `.encodedOverhead()` in `RacingWire/Frame.swift` |
 | Stick to wheel duty, throttle curve    | `Drive(throttle:turn:scale:turnWeight:throttleExpo:)`, `Drive.throttleCurve` in `RacingLink/DriveControl.swift` |
 | Wheel duty bars                        | `WheelDutyRows` in `RacingDesign/WheelDutyRows.swift`      |
 | Run presets, run status, lap times     | `RacerLink.presets`, `.run`, `.lapTimes`; `RunPhase.isFinal`; `RunPreset.Mode`, `.drivesLaps` (find presets by mode, not name) |
@@ -102,7 +108,8 @@ is shown as sent.
   its own Stop Run.
 - Restraint: system materials, system typography, one accent used sparingly.
   The e-stop is the only red fill. Foregrounds use `.primary`/`.secondary`.
-- The phone's own camera is never shown; tracking runs headless.
+- The phone's own camera is never shown, except on the overhead camera
+  screen, which shows what it sends; tracking runs headless.
 
 ## UI performance
 
@@ -150,6 +157,11 @@ xcodebuild test -project JBotRacing.xcodeproj -scheme JBotRacing \
 
 - Tests: `RacingWireTests`, `RacingLinkTests` (in-memory transport and a
   manual clock), `RacingMotionTests`, `RacingTrackingTests`.
+- Overhead camera: Controls > Overhead Camera turns the phone's sensors off
+  (ARKit and `AVCaptureSession` compete for the camera) and sends about 10
+  pictures a second, the long side 960 px, JPEG quality 0.6, `t` the phone's
+  Unix time at capture, in the sensor's landscape orientation. The simulator
+  sends `SimulatedOverheadCamera`'s drawn poster with a dot going round.
 - Against a simulated racer: `cd racer && uv run jbot-racer --sim`, then in
   the app Controls > Racer, enter `localhost` (or `localhost:PORT`). The app
   reconnects to the saved address on launch.
@@ -161,7 +173,7 @@ xcodebuild test -project JBotRacing.xcodeproj -scheme JBotRacing \
   set your team (bundle ID comes from `Config/Signing.xcconfig`).
 - Local Network access is needed to reach the racer; tracking asks for the
   camera the first time it is switched on. The screen stays awake while a
-  phone sensor streams.
+  phone sensor streams or the overhead camera is open.
 
 ## Unverified hardware behaviour
 
@@ -176,3 +188,6 @@ None of this has run on a real phone or a real JetBot yet:
 - CoreMotion samples, units and timestamps on a device.
 - A WebSocket to a racer over Wi-Fi, frame rates and latency, Local Network
   permission prompts.
+- The overhead camera on a device: the ultra-wide format chosen, the picture
+  rate and size per picture, the capture timestamp against the phone's clock,
+  and switching between ARKit and the overhead camera.

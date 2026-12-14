@@ -78,6 +78,17 @@ public struct Video: Equatable, Sendable {
     }
 }
 
+/// Start or stop overhead pictures (`Frame.encodedOverhead()`) on this connection: what a
+/// phone above the track sends the racer. Off until asked for; a phone that sends them needs
+/// no message first.
+public struct Overhead: Equatable, Sendable {
+    public var on: Bool
+
+    public init(on: Bool) {
+        self.on = on
+    }
+}
+
 /// Start the racer's onboard pilot with one of its `RunPreset`s (by `name`) for `laps` laps,
 /// from just behind the start line; `record` records the run. The racer refuses it while a
 /// run is going. `stop_run`, which stops that run, has no fields.
@@ -493,6 +504,7 @@ public enum ClientMessage: Equatable, Sendable {
     case setManualRise(SetManualRise)
     case record(RecordMessage)
     case video(Video)
+    case overhead(Overhead)
     case startRun(StartRun)
     case stopRun
     case imu(Imu)

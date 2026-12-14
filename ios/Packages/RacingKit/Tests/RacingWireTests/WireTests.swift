@@ -73,6 +73,7 @@ struct ClientEncodingTests {
             (.setMaxDuty(SetMaxDuty(maxDuty: 0.4)), ["type": "set_max_duty", "max_duty": 0.4]),
             (.record(RecordMessage(on: true, label: "lap_1")), ["type": "record", "on": true, "label": "lap_1"]),
             (.video(Video(on: false)), ["type": "video", "on": false]),
+            (.overhead(Overhead(on: true)), ["type": "overhead", "on": true]),
         ]
         for (message, expected) in cases {
             #expect(try object(message.encoded()) == expected)
@@ -81,6 +82,11 @@ struct ClientEncodingTests {
 
     @Test func `writes booleans as JSON booleans, not numbers`() throws {
         #expect(try ClientMessage.estop(Estop(engaged: true)).encoded() == #"{"engaged":true,"type":"estop"}"#)
+    }
+
+    @Test func `writes overhead on and off exactly as the racer's encoder does`() throws {
+        #expect(try ClientMessage.overhead(Overhead(on: true)).encoded() == #"{"on":true,"type":"overhead"}"#)
+        #expect(try ClientMessage.overhead(Overhead(on: false)).encoded() == #"{"on":false,"type":"overhead"}"#)
     }
 
     @Test func `writes run control exactly as the racer's encoder does`() throws {
@@ -345,6 +351,41 @@ struct FrameTests {
     @Test func `refuses a message with no picture after the header`() {
         #expect(throws: WireError.self) {
             try Frame(decoding: Data(count: Frame.headerSize))
+        }
+    }
+
+    @Test func `writes a frame that reads back the same`() throws {
+        let frame = Frame(seq: 258, t: 1_765_700_000.123456, jpeg: Data([0xFF, 0xD8, 0xD9]))
+        #expect(try Frame(decoding: frame.encoded()) == frame)
+    }
+}
+
+struct OverheadPictureTests {
+    @Test func `writes the tag, then the header exactly as the wire does`() {
+        let data = Frame(seq: 7, t: 1_797_248_000.25, jpeg: Data([0xFF, 0xD8])).encodedOverhead()
+        #expect(data.prefix(4) == Data("OVHD".utf8))
+        #expect(data.dropFirst(4).prefix(Frame.headerSize).map { String(format: "%02x", $0) }.joined()
+            == "0700000000001000f5c7da41")
+        #expect(data.suffix(2) == Data([0xFF, 0xD8]))
+    }
+
+    @Test func `reads back what it writes`() throws {
+        let picture = Frame(seq: .max, t: 1_797_248_000.123456, jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9]))
+        #expect(try Frame(decodingOverhead: picture.encodedOverhead()) == picture)
+    }
+
+    @Test func `tells an overhead picture from a camera frame`() {
+        let frame = Frame(seq: 7, t: 1.5, jpeg: Data([0xFF]))
+        #expect(Frame.isOverhead(frame.encodedOverhead()))
+        #expect(!Frame.isOverhead(frame.encoded()))
+        #expect(throws: WireError.self) {
+            try Frame(decodingOverhead: frame.encoded())
+        }
+    }
+
+    @Test func `refuses an overhead picture with no picture after the header`() {
+        #expect(throws: WireError.self) {
+            try Frame(decodingOverhead: Frame.overheadTag + Data(count: Frame.headerSize))
         }
     }
 }

@@ -12,6 +12,7 @@ public struct ControlPanel: View {
     private let tracking: any TrackingSession
     private let settings: DriveSettings
     private let onOpenRace: () -> Void
+    private let onOpenOverhead: () -> Void
     @Binding private var isIMUOn: Bool
     @Binding private var isTrackingOn: Bool
     @Environment(\.dismiss) private var dismiss
@@ -24,12 +25,14 @@ public struct ControlPanel: View {
         isIMUOn: Binding<Bool>,
         isTrackingOn: Binding<Bool>,
         onOpenRace: @escaping () -> Void,
+        onOpenOverhead: @escaping () -> Void,
     ) {
         self.link = link
         self.motion = motion
         self.tracking = tracking
         self.settings = settings
         self.onOpenRace = onOpenRace
+        self.onOpenOverhead = onOpenOverhead
         _isIMUOn = isIMUOn
         _isTrackingOn = isTrackingOn
     }
@@ -55,6 +58,15 @@ public struct ControlPanel: View {
                     isIMUOn: $isIMUOn,
                     isTrackingOn: $isTrackingOn,
                 )
+                Section {
+                    Button(action: onOpenOverhead) {
+                        Label("Overhead Camera", systemImage: "camera.viewfinder")
+                    }
+                } footer: {
+                    Text(
+                        "Put this phone on a stand above the track: it sends its ultra-wide camera to the racer, which records it with each run. Turns the phone’s sensors off.",
+                    )
+                }
             }
             .navigationTitle("Controls")
             .navigationBarTitleDisplayMode(.inline)

@@ -36,6 +36,7 @@ public extension ClientMessage {
         case .setManualRise: "set_manual_rise"
         case .record: "record"
         case .video: "video"
+        case .overhead: "overhead"
         case .startRun: "start_run"
         case .stopRun: "stop_run"
         case .imu: "imu"
@@ -58,6 +59,8 @@ public extension ClientMessage {
             return [("on", .bool(record.on)), ("label", .string(record.label))]
         case let .video(video):
             return [("on", .bool(video.on))]
+        case let .overhead(overhead):
+            return [("on", .bool(overhead.on))]
         case let .startRun(start):
             return [("preset", .string(start.preset)), ("laps", .int(start.laps)), ("record", .bool(start.record))]
         case .stopRun:

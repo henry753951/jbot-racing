@@ -23,9 +23,9 @@ public struct Notice: Equatable, Sendable, Identifiable {
 
 /// The phone's connection to the racer. Keeps the racer's hello, newest state, run presets,
 /// newest run status, where the run's pilot places the robot on the map and what it sees, and
-/// the newest wheel calibration; hands camera frames to consumers (asking for video only while
-/// there are any), surfaces the racer's refusals as `notice`, and reconnects with backoff
-/// until `disconnect()`.
+/// the newest wheel calibration; hands camera frames and overhead pictures to consumers (asking
+/// for each only while there are any), sends a phone's own overhead pictures, surfaces the
+/// racer's refusals as `notice`, and reconnects with backoff until `disconnect()`.
 ///
 /// The racer is the authority on driving: it stops the motors when drives stop arriving
 /// or this connection closes. The link only avoids sending drives it knows the racer
@@ -79,7 +79,10 @@ public final class RacerLink {
     /// IMU, pose and marker samples: only the newest matter, so a stalled socket drops
     /// old ones instead of queueing commands behind them.
     @ObservationIgnored private var sensorOutbox: AsyncStream<String>.Continuation?
-    @ObservationIgnored private var frameConsumers: [UUID: AsyncStream<Frame>.Continuation] = [:]
+    /// Only the newest overhead picture waits: a slow socket drops pictures instead of
+    /// building latency.
+    @ObservationIgnored private var overheadOutbox: AsyncStream<Data>.Continuation?
+    @ObservationIgnored private var pictureConsumers: [PictureStream: [UUID: AsyncStream<Frame>.Continuation]] = [:]
     @ObservationIgnored private var estopRequest: Bool?
     @ObservationIgnored private var lastReceived = ContinuousClock.now
     @ObservationIgnored private var noticeRaisedAt = ContinuousClock.now
@@ -145,7 +148,7 @@ public final class RacerLink {
             estopRequest = estop.engaged
             updateEstopped()
             commandOutbox.yield(text)
-        case .drive, .manualDrive, .setMaxDuty, .setManualRise, .record, .video, .startRun, .stopRun:
+        case .drive, .manualDrive, .setMaxDuty, .setManualRise, .record, .video, .overhead, .startRun, .stopRun:
             commandOutbox.yield(text)
         }
         return true
@@ -163,24 +166,46 @@ public final class RacerLink {
         send(.estop(Estop(engaged: false)))
     }
 
+    /// Sends an overhead picture this phone took (`seq` its own count, `t` its Unix time when
+    /// taken). Returns false without sending while not connected. Replaces a picture still
+    /// waiting for the socket, so a slow link drops pictures instead of queueing them.
+    @discardableResult
+    public func sendOverhead(_ picture: Frame) -> Bool {
+        guard let overheadOutbox else { return false }
+        overheadOutbox.yield(picture.encodedOverhead())
+        return true
+    }
+
     /// The newest camera frame each time the consumer asks for one. Video is on for this
     /// connection while anyone consumes frames, and asked for again after a reconnect.
     public func frames() -> AsyncStream<Frame> {
+        pictures(.camera)
+    }
+
+    /// The newest overhead picture the racer passes on (`seq` its count, `t` the robot's Unix
+    /// time when it arrived) each time the consumer asks for one. Asked for while anyone
+    /// consumes them, and again after a reconnect; nothing arrives while no phone sends them.
+    public func overheadFrames() -> AsyncStream<Frame> {
+        pictures(.overhead)
+    }
+
+    private func pictures(_ kind: PictureStream) -> AsyncStream<Frame> {
         let (stream, continuation) = AsyncStream.makeStream(of: Frame.self, bufferingPolicy: .bufferingNewest(1))
         let id = UUID()
-        frameConsumers[id] = continuation
-        if frameConsumers.count == 1 {
-            send(.video(Video(on: true)))
+        pictureConsumers[kind, default: [:]][id] = continuation
+        if pictureConsumers[kind]?.count == 1 {
+            send(kind.request(on: true))
         }
         continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.removeFrameConsumer(id) }
+            Task { @MainActor in self?.removePictureConsumer(id, of: kind) }
         }
         return stream
     }
 
-    private func removeFrameConsumer(_ id: UUID) {
-        guard frameConsumers.removeValue(forKey: id) != nil, frameConsumers.isEmpty else { return }
-        send(.video(Video(on: false)))
+    private func removePictureConsumer(_ id: UUID, of kind: PictureStream) {
+        guard pictureConsumers[kind]?.removeValue(forKey: id) != nil, pictureConsumers[kind]?.isEmpty == true
+        else { return }
+        send(kind.request(on: false))
     }
 
     private func run(_ address: RacerAddress) async {
@@ -218,14 +243,21 @@ public final class RacerLink {
             of: String.self,
             bufferingPolicy: .bufferingNewest(Self.sensorBacklog),
         )
+        let (overheadPictures, overheadOutbox) = AsyncStream.makeStream(
+            of: Data.self,
+            bufferingPolicy: .bufferingNewest(1),
+        )
         self.commandOutbox = commandOutbox
         self.sensorOutbox = sensorOutbox
+        self.overheadOutbox = overheadOutbox
         lastReceived = .now
         defer {
             self.commandOutbox = nil
             self.sensorOutbox = nil
+            self.overheadOutbox = nil
             commandOutbox.finish()
             sensorOutbox.finish()
+            overheadOutbox.finish()
             connection.close()
             hello = nil
             latest = nil
@@ -234,19 +266,24 @@ public final class RacerLink {
         }
         state = .connected
         lastError = nil
-        if !frameConsumers.isEmpty {
-            send(.video(Video(on: true)))
+        for (kind, consumers) in pictureConsumers where !consumers.isEmpty {
+            send(kind.request(on: true))
         }
 
         try await withThrowingTaskGroup { group in
             group.addTask {
                 for await text in commands {
-                    try await connection.send(text)
+                    try await connection.send(.text(text))
                 }
             }
             group.addTask {
                 for await text in sensors {
-                    try await connection.send(text)
+                    try await connection.send(.text(text))
+                }
+            }
+            group.addTask {
+                for await data in overheadPictures {
+                    try await connection.send(.binary(data))
                 }
             }
             group.addTask {
@@ -275,8 +312,9 @@ public final class RacerLink {
         do {
             switch message {
             case let .binary(data):
-                let frame = try Frame(decoding: data)
-                for consumer in frameConsumers.values {
+                let kind = Frame.isOverhead(data) ? PictureStream.overhead : .camera
+                let frame = try kind == .overhead ? Frame(decodingOverhead: data) : Frame(decoding: data)
+                for consumer in pictureConsumers[kind, default: [:]].values {
                     consumer.yield(frame)
                 }
             case let .text(text):
@@ -347,5 +385,18 @@ public final class RacerLink {
         logger.notice("Notice: \(message)")
         noticeRaisedAt = now
         notice = Notice(id: (notice?.id ?? 0) + 1, message: message, count: 1)
+    }
+}
+
+/// The racer's two kinds of binary picture, each asked for on its own.
+private enum PictureStream {
+    case camera
+    case overhead
+
+    func request(on: Bool) -> ClientMessage {
+        switch self {
+        case .camera: .video(Video(on: on))
+        case .overhead: .overhead(Overhead(on: on))
+        }
     }
 }

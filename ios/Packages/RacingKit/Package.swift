@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "FeatureDrive", targets: ["FeatureDrive"]),
         .library(name: "FeatureControlPanel", targets: ["FeatureControlPanel"]),
         .library(name: "FeatureRace", targets: ["FeatureRace"]),
+        .library(name: "FeatureOverhead", targets: ["FeatureOverhead"]),
     ],
     targets: [
         .target(name: "RacingWire"),
@@ -39,6 +40,7 @@ let package = Package(
             dependencies: ["RacingDesign", "RacingLink", "RacingWire", "RacingPilotView"],
             resources: [.copy("Resources/poster.jpg"), .copy("Resources/poster.json")],
         ),
+        .target(name: "FeatureOverhead", dependencies: ["RacingDesign", "RacingLink", "RacingWire"]),
 
         .testTarget(name: "RacingWireTests", dependencies: ["RacingWire"]),
         .testTarget(name: "RacingLinkTests", dependencies: ["RacingLink", "RacingWire"]),

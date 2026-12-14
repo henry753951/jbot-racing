@@ -36,6 +36,7 @@ targets:
           - FeatureDrive
           - FeatureControlPanel
           - FeatureRace
+          - FeatureOverhead
     info:
       path: App/Info.plist
       properties:
@@ -50,7 +51,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSCameraUsageDescription: JBot Racing uses the back camera to track the phone’s position and read the markers around the track.
+        NSCameraUsageDescription: JBot Racing uses the back camera to track the phone’s position and read the markers around the track, and to send an overhead view of the track to the racer.
         NSLocalNetworkUsageDescription: JBot Racing connects to the racer on the robot over your local network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
