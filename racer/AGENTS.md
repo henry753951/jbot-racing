@@ -11,7 +11,7 @@ gone. Python 3.12 managed by uv. Read the root `AGENTS.md` first.
 | Module                          | What                                                                    |
 | ------------------------------- | ----------------------------------------------------------------------- |
 | `src/jbot_racer/hardware/`      | `Camera` and `Motors` interfaces; `gst_camera.py` (CSI camera through a `gst-launch-1.0` child that writes frames to a pipe of their own, multipart parser), `motor_hat.py` (PCA9685 driver), `simulated.py` (simulated motors) |
-| `src/jbot_racer/drive/`         | `DriveController`: `max_duty`, command timeout, e-stop latch, stop retry. No network |
+| `src/jbot_racer/drive/`         | `DriveController`: `max_duty`, command timeout, e-stop latch, stop retry; `manual.py` the wheel calibration for sticks. No network |
 | `src/jbot_racer/recorder.py`    | `Recorder`: runs on disk in the `jbot_racing_wire.runlog` format, written on one thread per run |
 | `src/jbot_racer/correction.py`  | `CameraCorrection` (undistortion and pink-cast compensation from `../calibration/`), `CorrectedCamera` (a `Camera` that applies it on a worker thread) |
 | `src/jbot_racer/static.py`      | `StaticFiles`: the built dashboard's files, path-checked, read off the event loop |
@@ -32,6 +32,7 @@ is not on the robot. `sim` imports nothing from the racer but `hardware`.
 | ------------------------------------------- | --------------------------------------------------------- |
 | Messages, frames, run log records           | `jbot_racing_wire` (see `../wire/AGENTS.md`)              |
 | Move the motors within the safety rules     | `DriveController.drive(left, right)`; never `Motors` directly |
+| Drive from a person's stick, calibrated for this robot's wheels | `DriveController.drive_manual(left, right)`; the model is `drive/manual.py` (deadband 0.07, rise 1.5/s), the same as `track`'s pilot, which applies it itself |
 | Stop now / e-stop                           | `DriveController.stop()`, `engage_estop()`, `release_estop()` |
 | Know the duty the motors have               | `DriveController.applied`, or its `on_change(left, right)` |
 | Camera frames                               | `await camera.read()` on a `Camera`; one reader, the server |

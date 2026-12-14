@@ -25,6 +25,7 @@ from jbot_racing_wire import (
     Hello,
     Imu,
     ImuRecord,
+    ManualDrive,
     Marker,
     MarkerRecord,
     Pose,
@@ -203,6 +204,15 @@ async def test_drive_is_applied_within_max_duty_until_the_command_timeout(tmp_pa
 
         await asyncio.sleep(0.5)
         assert (robot.motors.left, robot.motors.right) == (0.0, 0.0)
+
+
+async def test_manual_drive_goes_through_the_wheel_calibration(tmp_path: Path) -> None:
+    async with racer(tmp_path, command_timeout_s=0.5) as robot, robot.client() as client:
+        for _ in range(10):
+            await send(client, ManualDrive(0.1, 0.02))
+            await asyncio.sleep(0.05)
+        # Raw duty 0.02 would leave the right wheel stalled in the deadband.
+        assert (robot.motors.left, robot.motors.right) == pytest.approx((0.17, 0.09))
 
 
 async def test_motors_stop_when_the_driving_client_disconnects(tmp_path: Path) -> None:

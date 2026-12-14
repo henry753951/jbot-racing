@@ -1,9 +1,11 @@
 import asyncio
 import logging
 import math
+import time
 from collections.abc import Callable
 from typing import Final
 
+from jbot_racer.drive.manual import manual_duty
 from jbot_racer.hardware import Motors
 
 log = logging.getLogger(__name__)
@@ -48,6 +50,9 @@ class DriveController:
         self._applied = (0.0, 0.0)
         self._estopped = False
         self._watchdog: asyncio.TimerHandle | None = None
+        # The last manual duty before max_duty scaled it, and when it was asked for: the rise
+        # limit grows from it, so scaling does not change the ratio between the wheels.
+        self._manual: tuple[float, float, float] | None = None
 
     @property
     def applied(self) -> tuple[float, float]:
@@ -85,6 +90,25 @@ class DriveController:
             self._disarm_watchdog()
         else:
             self._arm_watchdog()
+
+    def drive_manual(self, left: float, right: float) -> None:
+        """Apply a person's stick through the wheel calibration (`manual.manual_duty`), then
+        as `drive`, with the same errors."""
+        if not (math.isfinite(left) and math.isfinite(right)):
+            raise ValueError(f"stick must be finite, not ({left}, {right})")
+        now = time.monotonic()
+        # From rest the first command gets the longest step manual_duty credits; nothing would
+        # ever move if it were credited no time at all.
+        previous_left, previous_right, elapsed = 0.0, 0.0, math.inf
+        if self._manual is not None and self._applied != (0.0, 0.0):
+            previous_left, previous_right, since = self._manual
+            elapsed = now - since
+        duty = (
+            manual_duty(left, previous_left, elapsed),
+            manual_duty(right, previous_right, elapsed),
+        )
+        self.drive(*duty)
+        self._manual = (*duty, now)
 
     def stop(self) -> None:
         self._halt()

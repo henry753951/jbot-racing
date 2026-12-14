@@ -90,6 +90,7 @@ frames. `wire/` is the definition; this is the overview.
 | Direction        | Message        | Meaning                                                          |
 | ---------------- | -------------- | ---------------------------------------------------------------- |
 | client to racer  | `drive`        | Wheel duty, left and right, in [-1, 1]. Resend before the timeout |
+| client to racer  | `manual_drive` | A person's stick, per wheel; the racer adds the wheel calibration (deadband, rise limit), then drives |
 | client to racer  | `estop`        | Engage or release the e-stop latch                               |
 | client to racer  | `set_max_duty` | Change the duty limit                                            |
 | client to racer  | `record`       | Start or stop a run, with a label                                |

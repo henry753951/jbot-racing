@@ -24,6 +24,7 @@ from jbot_racing_wire import (
     Frame,
     Hello,
     Imu,
+    ManualDrive,
     Marker,
     Pose,
     Record,
@@ -186,6 +187,9 @@ class RacerServer:
                 case Drive(left, right):
                     self._driver = client
                     self._drive.drive(left, right)
+                case ManualDrive(left, right):
+                    self._driver = client
+                    self._drive.drive_manual(left, right)
                 case Estop(engaged):
                     if engaged:
                         self._drive.engage_estop()
