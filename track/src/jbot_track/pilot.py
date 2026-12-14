@@ -1,0 +1,267 @@
+"""Closed-loop road following from the laptop: camera frames in over the racer's WebSocket,
+`Drive` out, one command per frame."""
+
+import asyncio
+import math
+from collections import deque
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from dataclasses import dataclass
+from pathlib import Path
+from types import TracebackType
+from typing import Final, Protocol, Self
+
+import cv2
+import numpy as np
+from cv2.typing import MatLike
+
+from jbot_racing_wire import ClientMessage, Drive, Frame
+from jbot_station.client import RacerConnectionError
+from jbot_track.control import Command, Gains, command_for
+from jbot_track.perception import ArcVoter, Vote, draw_vote
+
+FRAME_TIMEOUT_S: Final = 2.0
+LOST_QUALITY: Final = 0.25
+"""A vote below this quality is off the road."""
+NO_DASH: Final = 0.03
+"""A winning arc with less dash support than this has no dashes under it."""
+NO_DASH_FRAMES: Final = 10
+"""After this many frames in a row with no dashes the robot is in the wrong corridor."""
+LOST_FRAMES: Final = 5
+"""This many off-road frames in a row are a loss."""
+UNDO_S: Final = 1.5
+"""How much of the latest driving a loss undoes."""
+SNAP_EVERY: Final = 15
+
+_STOP: Final = Drive(0.0, 0.0)
+_UNDO_SETTLE_S: Final = 0.2
+_AFTER_UNDO_S: Final = 0.3
+
+
+class Racer(Protocol):
+    """What the pilot needs of `jbot_station.client.RacerClient`."""
+
+    async def send(self, message: ClientMessage) -> None: ...
+
+    def frames(self) -> AsyncGenerator[Frame]: ...
+
+
+class PilotError(Exception):
+    """The pilot cannot go on; the message says why in one line."""
+
+
+@dataclass(frozen=True)
+class Step:
+    """One frame the pilot drove on. Seconds since the run started, marker sides, duty."""
+
+    t: float
+    seq: int
+    lateral: float | None
+    best_dash: float
+    raw_curvature: float
+    curvature: float
+    quality: float
+    left: float
+    right: float
+
+
+@dataclass(frozen=True)
+class Summary:
+    """How a run went. `rms_lateral` is in marker sides (1.0 when no dash was ever seen),
+    `jitter` the mean change of curvature per frame (1.0 for under three frames),
+    `mean_drive` the mean of both wheels' duty."""
+
+    seconds: float
+    losses: int
+    frames: int
+    mean_quality: float
+    rms_lateral: float
+    jitter: float
+    mean_drive: float
+
+
+@dataclass(frozen=True)
+class Run:
+    """One call of `Pilot.run`: its length in seconds, the frames it drove on and the times
+    of its losses, both in seconds since it started."""
+
+    seconds: float
+    steps: list[Step]
+    loss_times: list[float]
+
+    def summary(self) -> Summary:
+        laterals = [step.lateral for step in self.steps if step.lateral is not None]
+        curvatures = [step.curvature for step in self.steps]
+        return Summary(
+            seconds=self.seconds,
+            losses=len(self.loss_times),
+            frames=len(self.steps),
+            mean_quality=_mean([step.quality for step in self.steps]),
+            rms_lateral=math.sqrt(_mean([x * x for x in laterals])) if laterals else 1.0,
+            jitter=float(np.mean(np.abs(np.diff(curvatures)))) if len(curvatures) > 2 else 1.0,
+            mean_drive=_mean([(step.left + step.right) / 2 for step in self.steps]),
+        )
+
+
+class Pilot:
+    """Drives the racer along the road. Use it as `async with Pilot(racer) as pilot:`: while
+    the block runs, camera video is on and the latest frame is kept; leaving it stops the
+    motors and turns video off.
+
+    `snaps`, if given, is a directory that gets every 15th frame beside its bird's-eye vote.
+    """
+
+    def __init__(self, racer: Racer, snaps: Path | None = None) -> None:
+        self._racer = racer
+        self._snaps = snaps
+        self._latest: Frame | None = None
+        self._fresh = asyncio.Event()
+        self._pump: asyncio.Task[None] | None = None
+        self._history: deque[tuple[float, float, float]] = deque()
+
+    async def __aenter__(self) -> Self:
+        self._pump = asyncio.create_task(self._receive_frames())
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        assert self._pump is not None
+        self._pump.cancel()
+        # `wait` rather than `await`: whatever ended the pump early has already reached the
+        # caller through `_next_frame`, and a cancellation of this task must still go through.
+        await asyncio.wait([self._pump])
+        if not self._pump.cancelled():
+            self._pump.exception()
+        if not isinstance(exc, RacerConnectionError):
+            await self._racer.send(_STOP)
+
+    async def run(self, gains: Gains, seconds: float, undo: bool = True) -> Run:
+        """Follow the road for `seconds`, then stop. On a loss, back out along the last
+        `UNDO_S` of driving (`undo`) and carry on, or end the run there. Raises PilotError
+        when no frame arrives for `FRAME_TIMEOUT_S`."""
+        loop = asyncio.get_running_loop()
+        voter = ArcVoter(length=gains.look, unknown=gains.unknown)
+        start = loop.time()
+        steps: list[Step] = []
+        loss_times: list[float] = []
+        self._history.clear()
+        seq = -1
+        curvature: float | None = None
+        command: Command | None = None
+        command_at = start
+        off_road = 0
+        no_dash = 0
+        sent: tuple[float, float, float] | None = None
+        while loop.time() - start < seconds:
+            frame = await self._next_frame(after=seq)
+            seq = frame.seq
+            image = cv2.imdecode(np.frombuffer(frame.jpeg, np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                raise PilotError(f"frame {frame.seq} is not a JPEG")
+            vote = voter.vote(image, curvature, gains.smooth)
+            now = loop.time()
+            no_dash = no_dash + 1 if vote.best_dash < NO_DASH else 0
+            if vote.quality < LOST_QUALITY or no_dash >= NO_DASH_FRAMES:
+                off_road += 1
+                self._close(sent, now)
+                sent = None
+                await self._racer.send(_STOP)
+                if off_road >= LOST_FRAMES:
+                    loss_times.append(now - start)
+                    if not undo:
+                        break
+                    await self._undo()
+                    off_road = no_dash = 0
+                    curvature = None
+                    command = None
+                continue
+            off_road = 0
+            curvature = (
+                vote.curvature
+                if curvature is None
+                else gains.alpha * vote.curvature + (1 - gains.alpha) * curvature
+            )
+            command = command_for(gains, curvature, command, now - command_at)
+            command_at = now
+            self._close(sent, now)
+            await self._racer.send(Drive(command.left, command.right))
+            sent = (command.left, command.right, now)
+            steps.append(
+                Step(
+                    t=now - start,
+                    seq=frame.seq,
+                    lateral=vote.lateral,
+                    best_dash=vote.best_dash,
+                    raw_curvature=vote.curvature,
+                    curvature=curvature,
+                    quality=vote.quality,
+                    left=command.left,
+                    right=command.right,
+                )
+            )
+            if self._snaps is not None and frame.seq % SNAP_EVERY == 0:
+                self._snap(frame.seq, image, voter, vote)
+        await self._racer.send(_STOP)
+        return Run(seconds=loop.time() - start, steps=steps, loss_times=loss_times)
+
+    def _close(self, sent: tuple[float, float, float] | None, now: float) -> None:
+        """Put the command sent at `sent[2]`, which held until `now`, into the history."""
+        if sent is not None:
+            left, right, at = sent
+            self._history.append((left, right, now - at))
+
+    async def _undo(self) -> None:
+        """Replay the last `UNDO_S` of commands negated, newest first: back out the way the
+        robot came, which is road it saw."""
+        await self._racer.send(_STOP)
+        await asyncio.sleep(_UNDO_SETTLE_S)
+        replay: list[tuple[float, float, float]] = []
+        spent = 0.0
+        while self._history and spent < UNDO_S:
+            left, right, held = self._history.pop()
+            replay.append((-left, -right, held))
+            spent += held
+        for left, right, held in replay:
+            await self._racer.send(Drive(left, right))
+            await asyncio.sleep(held)
+        await self._racer.send(_STOP)
+        self._history.clear()
+        await asyncio.sleep(_AFTER_UNDO_S)
+
+    async def _receive_frames(self) -> None:
+        try:
+            async with aclosing(self._racer.frames()) as frames:
+                async for frame in frames:
+                    self._latest = frame
+                    self._fresh.set()
+        finally:
+            self._fresh.set()
+
+    async def _next_frame(self, after: int) -> Frame:
+        assert self._pump is not None, "use Pilot in `async with`"
+        try:
+            async with asyncio.timeout(FRAME_TIMEOUT_S):
+                while self._latest is None or self._latest.seq <= after:
+                    if self._pump.done():
+                        self._pump.result()
+                        raise PilotError("the camera stream ended")
+                    self._fresh.clear()
+                    await self._fresh.wait()
+        except TimeoutError:
+            raise PilotError(f"no camera frame for {FRAME_TIMEOUT_S:g} s") from None
+        return self._latest
+
+    def _snap(self, seq: int, image: MatLike, voter: ArcVoter, vote: Vote) -> None:
+        assert self._snaps is not None
+        view = draw_vote(image, voter, vote)
+        height = image.shape[0]
+        view = cv2.resize(view, (height * 4 // 3, height))
+        cv2.imwrite(str(self._snaps / f"{seq:06d}.jpg"), np.hstack([image, view]))
+
+
+def _mean(values: list[float]) -> float:
+    return float(np.mean(values)) if values else 0.0

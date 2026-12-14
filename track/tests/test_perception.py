@@ -1,0 +1,76 @@
+from collections.abc import Callable
+
+import cv2
+import numpy as np
+import pytest
+from cv2.typing import MatLike
+
+from jbot_track.perception import ArcVoter, dash_mask, draw_vote, green_mask
+from jbot_track.pilot import LOST_QUALITY, NO_DASH
+
+Frames = Callable[[str], MatLike]
+
+# Where the ArUco marker at the far end of the U-turn lies in island_near.jpg.
+MARKER_ROWS, MARKER_COLUMNS = slice(92, 121), slice(127, 249)
+
+
+@pytest.fixture(scope="module")
+def voter() -> ArcVoter:
+    return ArcVoter(length=1.6, unknown=0.06)
+
+
+def dark(image: MatLike) -> MatLike:
+    return cv2.inRange(cv2.cvtColor(image, cv2.COLOR_BGR2HSV), (0, 0, 0), (180, 90, 85))
+
+
+def test_dash_mask_keeps_dashes_and_drops_the_marker(frame: Frames) -> None:
+    image = frame("island_near")
+    dashes = dash_mask(image)
+    assert (dark(image)[MARKER_ROWS, MARKER_COLUMNS] > 0).sum() > 1000
+    assert (dashes[MARKER_ROWS, MARKER_COLUMNS] > 0).sum() == 0
+    assert (dashes > 0).sum() > 1000
+
+
+def test_green_mask_finds_the_edge_bands(frame: Frames) -> None:
+    mask = green_mask(frame("on_road"))
+    assert 0.05 < (mask > 0).mean() < 0.5
+
+
+@pytest.mark.parametrize("name", ["on_road", "start_line", "hairpin"])
+def test_on_road_the_winner_follows_the_dashes(frame: Frames, voter: ArcVoter, name: str) -> None:
+    vote = voter.vote(frame(name))
+    assert vote.quality > LOST_QUALITY
+    assert vote.best_dash > 0.3
+    assert vote.lateral is not None
+    assert abs(vote.lateral) < 1.0
+
+
+def test_hairpin_turns_right(frame: Frames, voter: ArcVoter) -> None:
+    assert voter.vote(frame("hairpin")).curvature > 1.0
+
+
+@pytest.mark.parametrize("name", ["island_near", "island_deep"])
+def test_island_has_no_dashes_under_the_winner(frame: Frames, voter: ArcVoter, name: str) -> None:
+    # The island inside a U-turn is clear white between green, like road; only the missing
+    # dashes tell the pilot it is the wrong corridor.
+    vote = voter.vote(frame(name))
+    assert vote.best_dash < NO_DASH
+
+
+def test_smoothing_pulls_the_winner_towards_the_previous_curvature(
+    frame: Frames, voter: ArcVoter
+) -> None:
+    image = frame("hairpin")
+    free = voter.vote(image)
+    held = voter.vote(image, previous=-2.0, smooth=1.0)
+    assert held.curvature < free.curvature
+
+
+def test_vote_refuses_other_picture_sizes(voter: ArcVoter) -> None:
+    with pytest.raises(ValueError, match="320x240"):
+        voter.vote(np.zeros((240, 320, 3), np.uint8))
+
+
+def test_draw_vote_gives_the_birds_eye_view(frame: Frames, voter: ArcVoter) -> None:
+    image = frame("on_road")
+    assert draw_vote(image, voter, voter.vote(image)).shape == (180, 240, 3)

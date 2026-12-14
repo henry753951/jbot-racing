@@ -1,0 +1,94 @@
+"""From the voted curvature to wheel duty.
+
+Duty is the racer's `Drive` unit, in [-1, 1]; curvature is 1 / marker side, positive right.
+"""
+
+from dataclasses import dataclass
+from typing import Final
+
+DEADBAND: Final = 0.07
+"""Duty below which a wheel of this JetBot does not turn on the poster."""
+
+
+@dataclass(frozen=True)
+class Gains:
+    """Everything the pilot can be tuned by. The defaults are the best set measured on the
+    poster: no losses over 30 s."""
+
+    base: float = 0.18
+    """Forward command on a straight, above the deadband."""
+    steer: float = 0.049
+    """Law 0: wheel difference per unit curvature."""
+    look: float = 1.6
+    """Length of the voted arcs, marker sides."""
+    slow: float = 0.07
+    """Law 0: forward command taken off per unit |curvature|. Law 1: speed divided by
+    1 + slow * |curvature|."""
+    smooth: float = 0.05
+    """Vote penalty per unit curvature away from the last one."""
+    alpha: float = 0.6
+    """Low-pass weight of the newest curvature, in (0, 1]."""
+    unknown: float = 0.06
+    """Clearance credited to ground the camera cannot see, marker sides."""
+    half_b: float = 0.45
+    """Law 1: half the wheel track, marker sides."""
+    accel: float = 0.4
+    """Law 1: how fast the speed may rise, command per second; it falls at once."""
+    law: int = 0
+    """0: base minus slow; 1: kinematic. See `steer`."""
+
+
+@dataclass(frozen=True)
+class Command:
+    """Wheel duty to send, and the forward command it was made from."""
+
+    left: float
+    right: float
+    speed: float
+
+
+def compensate(command: float) -> float:
+    """Wheel duty for a command measured from the deadband: a non-zero command starts where
+    the wheel starts to turn. Commands under 0.005 stop the wheel; the result is in [-1, 1]."""
+    if abs(command) < 0.005:
+        return 0.0
+    magnitude = min(DEADBAND + abs(command), 1.0)
+    return magnitude if command > 0 else -magnitude
+
+
+def base_minus_law(gains: Gains, curvature: float) -> Command:
+    """Law 0, the one that works: forward `base - slow * |k|`, never negative, and the wheels
+    `steer * k` apart."""
+    speed = max(0.0, gains.base - gains.slow * abs(curvature))
+    difference = gains.steer * curvature
+    return Command(compensate(speed + difference), compensate(speed - difference), speed)
+
+
+def kinematic_law(
+    gains: Gains, curvature: float, previous: Command | None, elapsed: float
+) -> Command:
+    """Law 1: speed `base / (1 + slow * |k|)`, rising at most `accel` per second since
+    `previous` (`elapsed` seconds ago), and wheels `v * (1 +- half_b * k)` as for a
+    differential drive. Measured on the poster it is worse than law 0: at base 0.18 over 30 s
+    it lost the road 19 times (0.12: 9 times), law 0 none. It stays for comparison."""
+    target = gains.base / (1 + gains.slow * abs(curvature))
+    if previous is None or target <= previous.speed:
+        speed = target
+    else:
+        speed = min(target, previous.speed + gains.accel * elapsed)
+    return Command(
+        compensate(speed * (1 + gains.half_b * curvature)),
+        compensate(speed * (1 - gains.half_b * curvature)),
+        speed,
+    )
+
+
+def command_for(
+    gains: Gains, curvature: float, previous: Command | None, elapsed: float
+) -> Command:
+    """The command of `gains.law` for `curvature`; `previous` and `elapsed` as for law 1."""
+    if gains.law == 0:
+        return base_minus_law(gains, curvature)
+    if gains.law == 1:
+        return kinematic_law(gains, curvature, previous, elapsed)
+    raise ValueError(f"no control law {gains.law}; 0 or 1")

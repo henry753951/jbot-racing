@@ -1,0 +1,156 @@
+import argparse
+import asyncio
+import json
+import os
+import sys
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import asdict, fields
+from pathlib import Path
+from typing import Any, Final
+
+from jbot_racing_wire import Record
+from jbot_station.cli import DEFAULT_RACER, racer_url
+from jbot_station.client import RacerClient, RacerConnectionError, RacerError
+from jbot_track.control import Gains
+from jbot_track.pilot import Pilot, PilotError
+from jbot_track.tune import TUNABLE, Trial, tune
+
+# Video turns on as the pilot starts; the first frames may have waited in a buffer.
+_WARM_UP_S: Final = 0.8
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    try:
+        url = racer_url(args.racer)
+    except ValueError as error:
+        parser.error(f"--racer: {error}")
+    try:
+        asyncio.run(_follow(url, args) if args.command == "follow" else _tune(url, args))
+    except (PilotError, RacerError, RacerConnectionError) as error:
+        print(f"jbot-track: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("jbot-track: interrupted", file=sys.stderr)
+        return 130
+    return 0
+
+
+async def _follow(url: str, args: argparse.Namespace) -> None:
+    gains = _gains(args)
+    if args.snaps is not None:
+        args.snaps.mkdir(parents=True, exist_ok=True)
+    async with _piloting(url, args.record, args.snaps) as pilot:
+        run = await pilot.run(gains, args.seconds, undo=not args.no_undo)
+    print(json.dumps({"gains": asdict(gains), **asdict(run.summary())}))
+    if args.log is not None:
+        args.log.write_text(json.dumps([asdict(step) for step in run.steps]))
+
+
+async def _tune(url: str, args: argparse.Namespace) -> None:
+    trials: list[Trial] = []
+
+    def report(trial: Trial) -> None:
+        trials.append(trial)
+        print(json.dumps(_trial_json(trial)), flush=True)
+        best = min(trials, key=lambda trial: trial.cost)
+        # Rewritten after every trial, so an interrupted search keeps what it measured.
+        args.out.write_text(
+            json.dumps(
+                {"best": _trial_json(best), "trials": [_trial_json(t) for t in trials]}, indent=1
+            )
+        )
+
+    async with _piloting(url, args.record, None) as pilot:
+        best = await tune(pilot, _gains(args), args.params, args.rounds, args.seconds, report)
+    print(f"best: {json.dumps(asdict(best.gains))} cost {best.cost:.3f}")
+
+
+@asynccontextmanager
+async def _piloting(url: str, record: str | None, snaps: Path | None) -> AsyncGenerator[Pilot]:
+    async with RacerClient(url) as racer, Pilot(racer, snaps) as pilot:
+        await asyncio.sleep(_WARM_UP_S)
+        if record is not None:
+            await racer.send(Record(on=True, label=record))
+        try:
+            yield pilot
+        finally:
+            if record is not None:
+                await racer.send(Record(on=False, label=record))
+
+
+def _trial_json(trial: Trial) -> dict[str, Any]:
+    return {"gains": asdict(trial.gains), "cost": trial.cost, **asdict(trial.summary)}
+
+
+def _gains(args: argparse.Namespace) -> Gains:
+    given = {
+        field.name: getattr(args, field.name)
+        for field in fields(Gains)
+        if getattr(args, field.name) is not None
+    }
+    return Gains(**given)
+
+
+def _positive(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text}") from None
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be positive, got {text}")
+    return value
+
+
+def _parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--seconds", type=_positive, default=8.0, help="per run or trial (default: %(default)s)"
+    )
+    common.add_argument("--record", metavar="LABEL", help="record a run on the robot meanwhile")
+    defaults = Gains()
+    gains = common.add_argument_group("gains", "default: the best measured set")
+    for field in fields(Gains):
+        if field.name == "law":
+            gains.add_argument("--law", type=int, choices=(0, 1), help="default: 0")
+        else:
+            gains.add_argument(
+                f"--{field.name.replace('_', '-')}",
+                dest=field.name,
+                type=float,
+                help=f"default: {getattr(defaults, field.name)}",
+            )
+
+    parser = argparse.ArgumentParser(
+        prog="jbot-track", description="Follow the road from this laptop through the racer."
+    )
+    parser.add_argument(
+        "--racer",
+        default=os.environ.get("JBOT_RACER", DEFAULT_RACER),
+        help="ws:// URL, HOST or HOST:PORT (default: $JBOT_RACER, else %(default)s)",
+    )
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    follow = commands.add_parser("follow", parents=[common], help="follow the road, then stop")
+    follow.add_argument("--no-undo", action="store_true", help="end the run at the first loss")
+    follow.add_argument("--snaps", type=Path, metavar="DIR", help="save every 15th frame's vote")
+    follow.add_argument("--log", type=Path, metavar="FILE", help="write every step as JSON")
+
+    search = commands.add_parser(
+        "tune", parents=[common], help="search the gains; the gain options are the start"
+    )
+    search.add_argument("--rounds", type=int, default=1, help="default: %(default)s")
+    search.add_argument(
+        "--params",
+        nargs="+",
+        choices=TUNABLE,
+        default=["steer", "slow", "smooth"],
+        metavar="GAIN",
+        help=f"gains to search, of {', '.join(TUNABLE)} (default: %(default)s)",
+    )
+    search.add_argument(
+        "--out", type=Path, default=Path("tune.json"), help="results (default: %(default)s)"
+    )
+    return parser
