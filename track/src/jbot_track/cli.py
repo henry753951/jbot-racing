@@ -22,6 +22,7 @@ from jbot_track.course import (
     load_course,
     save_course,
 )
+from jbot_track.pace import PaceLearner, PaceTracker, load_notes, save_notes
 from jbot_track.pilot import Pilot, PilotError
 from jbot_track.race import PRESETS_SHIPPED, PresetError, load_preset, race
 from jbot_track.replay import write_video
@@ -67,6 +68,12 @@ async def _follow(url: str, args: argparse.Namespace) -> None:
         course = CourseTracker(load_course(args.course))
     elif learner is not None:
         course = learner
+    learn_pace_to: Path | None = args.learn_pace
+    pace_learner = PaceLearner() if learn_pace_to is not None else None
+    if args.pace is not None:
+        course = PaceTracker(load_notes(args.pace))
+    elif pace_learner is not None:
+        course = pace_learner
     async with _piloting(url, args.record, args.snaps) as pilot:
         run = await pilot.run(
             gains, args.seconds, undo=not args.no_undo, laps=args.laps, course=course
@@ -74,6 +81,9 @@ async def _follow(url: str, args: argparse.Namespace) -> None:
     print(json.dumps({"gains": asdict(gains), **asdict(run.summary())}))
     if args.log is not None:
         args.log.write_text(json.dumps([asdict(step) for step in run.steps]))
+    if pace_learner is not None and learn_pace_to is not None:
+        save_notes(pace_learner.notes(), learn_pace_to)
+        print(f"pace notes: a lap of {pace_learner.notes().lap:.3f} command-seconds")
     if learner is not None and learn_to is not None:
         learned = learner.course()
         save_course(learned, learn_to)
@@ -204,6 +214,18 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="FILE",
         help="drive with a learned course: each segment's boost, brake and base",
+    )
+    mapping.add_argument(
+        "--learn-pace",
+        type=Path,
+        metavar="FILE",
+        help="write pace notes from the last clean lap between crossings (use --laps 2 or more)",
+    )
+    mapping.add_argument(
+        "--pace",
+        type=Path,
+        metavar="FILE",
+        help="drive with pace notes: brake before the bends, boost on the known straights",
     )
 
     replaying = commands.add_parser(

@@ -181,18 +181,39 @@ class ArcVoter:
         )
         visible = np.asarray(VIEW.warp(np.full(IMAGE_SIZE[::-1], 255, np.uint8), nearest=True)) > 0
         self._seen: NDArray[np.bool_] = in_view & visible[self.rows, self.columns]
+        self._arc_columns: NDArray[np.intp] = pixels[..., 0]
+        self._rows_in_view: NDArray[np.bool_] = (pixels[..., 1] >= 0) & (pixels[..., 1] < height)
+        self._visible: NDArray[np.bool_] = visible
 
-    def vote(self, bgr: MatLike, previous: float | None = None, smooth: float = 0.0) -> Vote:
+    def vote(
+        self,
+        bgr: MatLike,
+        previous: float | None = None,
+        smooth: float = 0.0,
+        offset: float = 0.0,
+    ) -> Vote:
         """The best arc in `bgr`, a corrected picture. With `previous`, the last curvature,
-        each arc loses `smooth` per unit of curvature it differs by. Raises ValueError for a
-        picture that is not 640x480."""
+        each arc loses `smooth` per unit of curvature it differs by. With `offset`, marker
+        sides, the arcs are scored as if the road lay that far to the left of where it is, so
+        the best one settles the robot `offset` to the right of the road's middle. Raises
+        ValueError for a picture that is not 640x480."""
         height, width = bgr.shape[:2]
         if (width, height) != IMAGE_SIZE:
             raise ValueError(f"picture is {width}x{height}, expected {IMAGE_SIZE}")
-        seen = self._seen
+        seen, columns = self._seen, self.columns
+        if offset:
+            view_width = VIEW.size[0]
+            shifted = self._arc_columns - round(offset * VIEW.pixels_per_side)
+            columns = np.clip(shifted, 0, view_width - 1)
+            seen = (
+                self._rows_in_view
+                & (shifted >= 0)
+                & (shifted < view_width)
+                & self._visible[self.rows, columns]
+            )
         view = ground_view(bgr)
         green = green_mask(view)
-        to_green = _distance_to(green)[self.rows, self.columns]
+        to_green = _distance_to(green)[self.rows, columns]
         clearance = np.where(seen, np.minimum(to_green, ROAD_HALF_WIDTH), self.unknown)
         hit: NDArray[np.bool_] = (
             seen & (to_green < _HIT_DISTANCE) & (self.distances[None, :] > _HIT_FROM)
@@ -219,7 +240,7 @@ class ArcVoter:
         )
         support: NDArray[np.float64] = np.zeros(len(CURVATURES))
         if int((dashes > 0).sum()) > _MIN_DASH_PIXELS:
-            to_dash = _distance_to(dashes)[self.rows, self.columns]
+            to_dash = _distance_to(dashes)[self.rows, columns]
             close = np.clip(1 - to_dash / self.reach, 0, 1) * seen * alive
             support = np.sum(close, axis=1) / steps
             scores = scores + _DASH_WEIGHT * support

@@ -40,6 +40,7 @@ from jbot_track.adaptive import AdaptiveSpeed
 from jbot_track.control import Gains
 from jbot_track.course import UNMAPPED, CoursePosition, CourseTracker, load_course
 from jbot_track.localize import Estimate, Localizer, wheel_motion
+from jbot_track.pace import PaceTracker, load_notes
 from jbot_track.perception import VIEW, Vote, ground_cells
 from jbot_track.pilot import Pilot, PilotError, Progress
 from jbot_track.trackmap import load_poster
@@ -74,6 +75,8 @@ class Preset:
     gains: Gains
     course: Path | None
     """The learned course to drive with, for mode "course"."""
+    pace: Path | None = None
+    """The pace notes to drive with, for mode "pace"."""
 
 
 def load_preset(file: Path, name: str) -> Preset:
@@ -97,6 +100,7 @@ def load_preset(file: Path, name: str) -> Preset:
         description=str(entry.get("description", "")),
         gains=replace(Gains(), **given),
         course=file.parent / str(course) if course else None,
+        pace=file.parent / str(pace) if (pace := entry.get("pace")) else None,
     )
 
 
@@ -260,6 +264,8 @@ async def race(
         course = AdaptiveSpeed()
     elif preset.course is not None:
         course = CourseTracker(load_course(preset.course))
+    elif preset.pace is not None:
+        course = PaceTracker(load_notes(preset.pace))
     async with RacerClient(url) as client:
         racer = _DriveLog(client)
         onlooker = _Onlooker(racer, run, preset.gains.look, wheels or H13)

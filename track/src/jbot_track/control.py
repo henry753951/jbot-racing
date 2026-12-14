@@ -35,6 +35,17 @@ class Gains:
     """Clearance credited to ground the camera cannot see, marker sides."""
     reach: float = 0.35
     """How far from a dash an arc still earns dash support, marker sides; wider cuts corners."""
+    hug: float = 0.0
+    """How far inside the road's middle the robot drives a bend of |curvature| 1 or tighter,
+    marker sides; in proportion in a gentler one. The road's edge is 0.5 from its middle."""
+    lead: float = 0.0
+    """Pace notes: seconds of driving the steering runs ahead of the camera, which shows a
+    bend only after the robot is in it."""
+    turn_in: float = 0.0
+    """Curvature added to the camera's, 1 / marker side; pace notes set it from `lead`."""
+    pivot: float = 0.0
+    """Law 0: the least command of the outer wheel while the inner one stands, so a pivot does
+    not crawl."""
     half_b: float = 0.45
     """Law 1: half the wheel track, marker sides."""
     accel: float = 0.4
@@ -93,9 +104,14 @@ def base_minus_law(gains: Gains, curvature: float, speed: float | None = None) -
     if speed is None:
         speed = cornering + gains.boost * straightness
     difference = gains.steer * curvature * (speed / cornering if cornering > 0 else 1.0)
+    left, right = max(0.0, speed + difference), max(0.0, speed - difference)
+    if min(left, right) == 0.0 and curvature != 0.0:
+        left, right = (
+            (max(left, gains.pivot), 0.0) if curvature > 0 else (0.0, max(right, gains.pivot))
+        )
     return Command(
-        compensate(max(0.0, speed + difference), gains.left_deadband),
-        compensate(max(0.0, speed - difference), gains.right_deadband),
+        compensate(left, gains.left_deadband),
+        compensate(right, gains.right_deadband),
         speed,
     )
 

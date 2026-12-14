@@ -219,7 +219,8 @@ class Pilot:
             image = cv2.imdecode(np.frombuffer(frame.jpeg, np.uint8), cv2.IMREAD_COLOR)
             if image is None:
                 raise PilotError(f"frame {frame.seq} is not a JPEG")
-            vote = voter.vote(image, curvature, gains.smooth)
+            inside = 0.0 if curvature is None else gains.hug * max(-1.0, min(1.0, curvature))
+            vote = voter.vote(image, curvature, gains.smooth, inside)
             now = loop.time()
             line = _is_start_line(vote)
             if line and not on_line:
@@ -287,7 +288,8 @@ class Pilot:
                 else gains.alpha * wanted + (1 - gains.alpha) * curvature
             )
             course.step(curvature, now - command_at, command)
-            command = command_for(course.gains(gains), curvature, command, now - command_at)
+            placed = course.gains(gains)
+            command = command_for(placed, curvature + placed.turn_in, command, now - command_at)
             command_at = now
             self._close(sent, now)
             await self._racer.send(Drive(command.left, command.right))
