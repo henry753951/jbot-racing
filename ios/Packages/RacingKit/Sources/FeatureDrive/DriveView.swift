@@ -17,10 +17,17 @@ public struct DriveView: View {
     private let tracking: any TrackingSession
     /// Duty at full stick, in (0, 1].
     private let stickScale: Double
-    /// Steering against the throttle, in [0, 1]; see `Drive(throttle:turn:scale:turnWeight:)`.
+    /// Steering against the throttle, in [0, 1]; see `Drive(throttle:turn:scale:turnWeight:throttleExpo:)`.
     private let turnWeight: Double
+    /// How much the throttle is bent toward slow, in [0, 1]; see `Drive.throttleCurve`.
+    private let throttleExpo: Double
     private let layout: DriveLayout
+    /// The namespace in which the wheel duty readout is the source of `tuningTransitionID`,
+    /// for a zoom transition into what `onOpenTuning` presents.
+    private let tuningNamespace: Namespace.ID
     private let onOpenControls: () -> Void
+    private let onOpenTuning: () -> Void
+    private let onOpenRace: () -> Void
     @State private var sender: DriveSender
     /// The split layout's two controls, each nil while its thumb is off it.
     @State private var throttle: Double?
@@ -34,16 +41,24 @@ public struct DriveView: View {
         tracking: any TrackingSession,
         stickScale: Double,
         turnWeight: Double,
+        throttleExpo: Double,
         layout: DriveLayout,
+        tuningNamespace: Namespace.ID,
         onOpenControls: @escaping () -> Void,
+        onOpenTuning: @escaping () -> Void,
+        onOpenRace: @escaping () -> Void,
     ) {
         self.link = link
         self.motion = motion
         self.tracking = tracking
         self.stickScale = stickScale
         self.turnWeight = turnWeight
+        self.throttleExpo = throttleExpo
         self.layout = layout
+        self.tuningNamespace = tuningNamespace
         self.onOpenControls = onOpenControls
+        self.onOpenTuning = onOpenTuning
+        self.onOpenRace = onOpenRace
         _sender = State(initialValue: DriveSender { [link] drive in link.send(.manualDrive(drive)) })
     }
 
@@ -63,6 +78,9 @@ public struct DriveView: View {
             .sensoryFeedback(.warning, trigger: link.isEstopped) { _, latched in latched }
     }
 
+    /// The source id of the wheel duty readout in `tuningNamespace`.
+    public static let tuningTransitionID = "drive.tuning"
+
     private var canDrive: Bool {
         link.state == .connected && !link.isEstopped
     }
@@ -71,6 +89,7 @@ public struct DriveView: View {
         VStack(spacing: Spacing.medium) {
             HStack(alignment: .top, spacing: Spacing.small) {
                 GlassIconButton("Controls", systemImage: "slider.horizontal.3", action: onOpenControls)
+                GlassIconButton("Race", systemImage: "flag.checkered", action: onOpenRace)
                 Spacer(minLength: Spacing.small)
                 VStack(alignment: .trailing, spacing: Spacing.small) {
                     ConnectionChip(link: link)
@@ -103,7 +122,12 @@ public struct DriveView: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: Spacing.medium) {
-                    DutyReadout(link: link)
+                    Button(action: onOpenTuning) {
+                        DutyReadout(link: link)
+                    }
+                    .buttonStyle(.plain)
+                    .matchedTransitionSource(id: Self.tuningTransitionID, in: tuningNamespace)
+                    .accessibilityHint(Text("Opens drive tuning."))
                     EstopButton(isLatched: link.isEstopped) {
                         sender.release()
                         link.engageEstop()
@@ -129,7 +153,13 @@ public struct DriveView: View {
     }
 
     private func drive(throttle: Double, turn: Double) {
-        sender.hold(Drive(throttle: throttle, turn: turn, scale: stickScale, turnWeight: turnWeight))
+        sender.hold(Drive(
+            throttle: throttle,
+            turn: turn,
+            scale: stickScale,
+            turnWeight: turnWeight,
+            throttleExpo: throttleExpo,
+        ))
     }
 
     /// Drives while either thumb is on its control; letting go of both stops.
@@ -143,12 +173,18 @@ public struct DriveView: View {
 }
 
 #Preview {
+    @Previewable @Namespace var tuning
     DriveView(
         link: RacerLink(),
         motion: MotionStream(source: SimulatedMotionSource()),
         tracking: SimulatedTrackingSession(),
         stickScale: 0.5,
         turnWeight: 0.4,
+        throttleExpo: 0.6,
         layout: .split,
-    ) {}
+        tuningNamespace: tuning,
+        onOpenControls: {},
+        onOpenTuning: {},
+        onOpenRace: {},
+    )
 }

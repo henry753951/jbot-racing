@@ -2,18 +2,30 @@ import RacingWire
 
 public extension Drive {
     /// Wheel duty for a stick: `throttle` forward and `turn` to the right, each in [-1, 1].
-    /// The turn is squared, keeping its sign, so small deflections steer finely, and weighted
-    /// by `turnWeight` in [0, 1] against the throttle. Mixes to left = throttle + turn and
-    /// right = throttle - turn, divides both by the larger magnitude when it exceeds 1 so the
-    /// turn survives full throttle, then scales by `scale` in [0, 1].
-    init(throttle: Double, turn: Double, scale: Double, turnWeight: Double = 1) {
-        let throttle = min(max(throttle, -1), 1)
+    /// The throttle is bent by `throttleExpo` in [0, 1] (see `throttleCurve`) so light pushes
+    /// drive slowly. The turn is squared, keeping its sign, so small deflections steer finely,
+    /// and weighted by `turnWeight` in [0, 1] against the throttle. Mixes to left = throttle +
+    /// turn and right = throttle - turn, divides both by the larger magnitude when it exceeds 1
+    /// so the turn survives full throttle, then scales by `scale` in [0, 1].
+    init(throttle: Double, turn: Double, scale: Double, turnWeight: Double = 1, throttleExpo: Double = 0) {
+        let throttle = Self.throttleCurve(throttle, expo: throttleExpo)
         let turn = min(max(turn, -1), 1)
         let steering = turn * abs(turn) * min(max(turnWeight, 0), 1)
         let left = throttle + steering
         let right = throttle - steering
         let factor = min(max(scale, 0), 1) / max(1, abs(left), abs(right))
         self.init(left: left * factor, right: right * factor)
+    }
+
+    /// The throttle a stick deflection in [-1, 1] asks for: sign(t) · ((1 − e)|t| + e|t|³)
+    /// with `expo` e clamped to [0, 1]. Linear at 0; at 1 a half push gives an eighth. Full
+    /// deflection always gives full throttle.
+    static func throttleCurve(_ deflection: Double, expo: Double) -> Double {
+        let deflection = min(max(deflection, -1), 1)
+        let expo = min(max(expo, 0), 1)
+        let magnitude = abs(deflection)
+        let bent = (1 - expo) * magnitude + expo * magnitude * magnitude * magnitude
+        return deflection < 0 ? -bent : bent
     }
 }
 

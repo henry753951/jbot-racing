@@ -11,6 +11,8 @@ public extension ClientMessage {
             case let .float(number):
                 guard number.isFinite else { throw WireError("\(typeName).\(name): \(number) is not finite") }
                 object[name] = number
+            case let .int(number):
+                object[name] = number
             case let .bool(flag):
                 object[name] = flag
             case let .string(text):
@@ -31,8 +33,11 @@ public extension ClientMessage {
         case .manualDrive: "manual_drive"
         case .estop: "estop"
         case .setMaxDuty: "set_max_duty"
+        case .setManualRise: "set_manual_rise"
         case .record: "record"
         case .video: "video"
+        case .startRun: "start_run"
+        case .stopRun: "stop_run"
         case .imu: "imu"
         case .pose: "pose"
         case .marker: "marker"
@@ -47,10 +52,16 @@ public extension ClientMessage {
             return [("engaged", .bool(estop.engaged))]
         case let .setMaxDuty(message):
             return [("max_duty", .float(message.maxDuty))]
+        case let .setManualRise(message):
+            return [("per_s", .float(message.perS))]
         case let .record(record):
             return [("on", .bool(record.on)), ("label", .string(record.label))]
         case let .video(video):
             return [("on", .bool(video.on))]
+        case let .startRun(start):
+            return [("preset", .string(start.preset)), ("laps", .int(start.laps)), ("record", .bool(start.record))]
+        case .stopRun:
+            return []
         case let .imu(imu):
             return [
                 ("t", .float(imu.t)),
@@ -86,6 +97,7 @@ public extension ClientMessage {
 
 private enum FieldValue {
     case float(Double)
+    case int(Int)
     case bool(Bool)
     case string(String)
 }
@@ -133,6 +145,37 @@ public extension RacerMessage {
                 recordedFrames: fields.int("recorded_frames"),
                 cameraFps: fields.float("camera_fps"),
             ))
+        case "run_preset":
+            let fields = try Fields("run_preset", body, ["name", "mode", "description"])
+            self = try .runPreset(RunPreset(
+                name: fields.string("name"),
+                mode: fields.string("mode"),
+                description: fields.string("description"),
+            ))
+        case "run_status":
+            let fields = try Fields(
+                "run_status",
+                body,
+                [
+                    "run", "preset", "phase", "message", "laps", "lap", "losses", "elapsed_s", "last_lap_s",
+                    "best_lap_s", "start_line", "curvature", "quality",
+                ],
+            )
+            self = try .runStatus(RunStatus(
+                run: fields.string("run"),
+                preset: fields.string("preset"),
+                phase: fields.phase("phase"),
+                message: fields.string("message"),
+                laps: fields.int("laps"),
+                lap: fields.int("lap"),
+                losses: fields.int("losses"),
+                elapsedS: fields.float("elapsed_s"),
+                lastLapS: fields.float("last_lap_s"),
+                bestLapS: fields.float("best_lap_s"),
+                startLine: fields.bool("start_line"),
+                curvature: fields.float("curvature"),
+                quality: fields.float("quality"),
+            ))
         case "error":
             let fields = try Fields("error", body, ["message"])
             self = try .error(ErrorMessage(message: fields.string("message")))
@@ -163,6 +206,11 @@ private struct Fields {
     func optionalString(_ key: String) throws(WireError) -> String? {
         if body[key] is NSNull { return nil }
         return try string(key)
+    }
+
+    func phase(_ key: String) throws(WireError) -> RunPhase {
+        guard let phase = try RunPhase(rawValue: string(key)) else { throw invalid(key, "run phase") }
+        return phase
     }
 
     func bool(_ key: String) throws(WireError) -> Bool {

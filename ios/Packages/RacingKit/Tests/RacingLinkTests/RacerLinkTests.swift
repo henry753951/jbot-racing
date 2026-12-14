@@ -179,6 +179,70 @@ struct RacerLinkTests {
         #expect(!link.engageEstop())
     }
 
+    @Test func `replaces the presets on every hello`() async throws {
+        let first = try await connectedRacer(link, transport)
+        try await first.sendHello()
+        try await first.sendPreset("follow")
+        try await first.sendPreset("course", mode: "course")
+        await waitUntil { link.presets.count == 2 }
+        #expect(link.presets.map(\.name) == ["follow", "course"])
+        #expect(link.presets.last?.mode == "course")
+
+        await first.close()
+        var peers = transport.peers.makeAsyncIterator()
+        let second = try #require(await peers.next())
+        await waitUntil { link.state == .connected }
+        try await second.sendHello(name: "again")
+        try await second.sendPreset("fast")
+        await waitUntil { link.presets.map(\.name) == ["fast"] }
+        link.disconnect()
+    }
+
+    @Test func `keeps the newest run status, also after the racer drops`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        try await racer.sendRunStatus(phase: "placing")
+        await waitUntil { link.run?.phase == .placing }
+        #expect(link.run?.startLine == true)
+        try await racer.sendRunStatus(phase: "finished", lap: 2)
+        await waitUntil { link.run?.phase == .finished }
+        #expect(link.run?.lap == 2)
+
+        await racer.close()
+        await waitUntil { link.state != .connected }
+        #expect(link.run?.phase == .finished)
+        link.disconnect()
+    }
+
+    @Test func `collects the lap times of the current run`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        try await racer.sendRunStatus(phase: "running", lap: 0)
+        try await racer.sendRunStatus(phase: "running", lap: 1, lastLapS: 20.5)
+        try await racer.sendRunStatus(phase: "running", lap: 1, lastLapS: 20.5)
+        try await racer.sendRunStatus(phase: "finished", lap: 2, lastLapS: 19.25)
+        await waitUntil { link.run?.phase == .finished }
+        #expect(link.lapTimes == [20.5, 19.25])
+
+        try await racer.sendRunStatus(run: "r2", phase: "starting")
+        await waitUntil { link.run?.run == "r2" }
+        #expect(link.lapTimes.isEmpty)
+        link.disconnect()
+    }
+
+    @Test func `starts and stops a run`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        #expect(link.send(.startRun(StartRun(preset: "follow", laps: 3, record: false))))
+        #expect(link.send(.stopRun))
+        let start = try ClientText(#require(await racer.next()))
+        #expect(start.type == "start_run")
+        #expect(start.fields["preset"] as? String == "follow")
+        #expect(start.fields["laps"] as? Int == 3)
+        #expect(start.fields["record"] as? Bool == false)
+        let stop = try ClientText(#require(await racer.next()))
+        #expect(stop.type == "stop_run")
+        #expect(stop.fields.isEmpty)
+        link.disconnect()
+    }
+
     @Test func `streams sensor samples`() async throws {
         let racer = try await connectedRacer(link, transport)
         let imu = Imu(t: 1, gyro: SIMD3(0, 0, 0.5), accel: .zero, gravity: SIMD3(0, 0, -9.8))

@@ -105,6 +105,18 @@ actor RacerPeer {
         ])
     }
 
+    func sendPreset(_ name: String, mode: String = "follow") throws {
+        try send(json: ["type": "run_preset", "name": name, "mode": mode, "description": "\(name) preset"])
+    }
+
+    func sendRunStatus(run: String = "r1", phase: String, lap: Int = 0, lastLapS: Double = 0) throws {
+        try send(json: [
+            "type": "run_status", "run": run, "preset": "follow", "phase": phase, "message": "", "laps": 2,
+            "lap": lap, "losses": 0, "elapsed_s": 0, "last_lap_s": lastLapS, "best_lap_s": 0, "start_line": true,
+            "curvature": 0.1, "quality": 0.8,
+        ])
+    }
+
     func sendError(_ message: String) throws {
         try send(json: ["type": "error", "message": message])
     }

@@ -19,8 +19,9 @@ is no hub, no discovery and no token: the address is typed once and saved.
 | `RacingMotion`        | CoreMotion device motion as `imu` samples behind `MotionSource`, with `SimulatedMotionSource`; `MotionStream` streams and shows the yaw rate. |
 | `RacingTracking`      | ARKit world tracking (gravity, horizontal planes) and DataMatrix/QR/Aztec codes placed on the floor, behind `TrackingSession`, with `SimulatedTrackingSession`; pure raycast geometry in `TrackingGeometry.swift`. |
 | `RacingDesign`        | Tokens and Liquid Glass primitives, the stick and the e-stop button. The only place glass APIs appear. |
-| `FeatureDrive`        | Main screen: robot camera, status chips, duty readout, notices, stick, e-stop. |
-| `FeatureControlPanel` | Controls sheet: racer address and connection, max duty, stick scale, recording, phone sensors, e-stop. |
+| `FeatureDrive`        | Main screen: robot camera, status chips, duty readout (opens drive tuning with a zoom), notices, stick, e-stop, Race button. |
+| `FeatureControlPanel` | Controls sheet: racer address and connection, recording, phone sensors, e-stop. Drive tuning (`DriveTuningPanel`, also pushed from Controls): live wheel duty, stick layout, throttle curve, steering, stick scale, max duty, wheel ramp, onboard pilot presets. |
+| `FeatureRace`         | Race sheet: start autonomous laps (preset, laps, record), follow the run live, stop it, read the result and lap times. |
 
 Dependency rule, enforced by `Package.swift`: features depend on
 `RacingDesign`, `RacingLink`, `RacingMotion`, `RacingTracking` and
@@ -49,7 +50,9 @@ sends them.
 | Send a message to the racer            | `RacerLink.send(_:)`; `engageEstop()` / `releaseEstop()` for the e-stop |
 | Racer state, hello, connection, notices | `RacerLink.latest`, `.hello`, `.state`, `.notice`         |
 | Camera frames                          | `RacerLink.frames()`, newest only; video is on while any consumer iterates |
-| Stick to wheel duty                    | `Drive(throttle:turn:scale:)` in `RacingLink/DriveControl.swift` |
+| Stick to wheel duty, throttle curve    | `Drive(throttle:turn:scale:turnWeight:throttleExpo:)`, `Drive.throttleCurve` in `RacingLink/DriveControl.swift` |
+| Wheel duty bars                        | `WheelDutyRows` in `RacingDesign/WheelDutyRows.swift`      |
+| Run presets, run status, lap times     | `RacerLink.presets`, `.run`, `.lapTimes`; `RunPhase.isFinal` |
 | Repeat a drive while held, stop once   | `DriveSender` in `RacingLink/DriveControl.swift`           |
 | Typed and saved racer address          | `RacerAddress` in `RacingLink/RacerAddress.swift`          |
 | Reconnect backoff                      | `ReconnectPolicy` in `RacingLink/ReconnectPolicy.swift`    |

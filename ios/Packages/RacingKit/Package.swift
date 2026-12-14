@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "RacingDesign", targets: ["RacingDesign"]),
         .library(name: "FeatureDrive", targets: ["FeatureDrive"]),
         .library(name: "FeatureControlPanel", targets: ["FeatureControlPanel"]),
+        .library(name: "FeatureRace", targets: ["FeatureRace"]),
     ],
     targets: [
         .target(name: "RacingWire"),
@@ -28,6 +29,10 @@ let package = Package(
         .target(
             name: "FeatureControlPanel",
             dependencies: ["RacingDesign", "RacingLink", "RacingWire", "RacingMotion", "RacingTracking"],
+        ),
+        .target(
+            name: "FeatureRace",
+            dependencies: ["RacingDesign", "RacingLink", "RacingWire"],
         ),
 
         .testTarget(name: "RacingWireTests", dependencies: ["RacingWire"]),

@@ -33,6 +33,7 @@ targets:
           - RacingDesign
           - FeatureDrive
           - FeatureControlPanel
+          - FeatureRace
     info:
       path: App/Info.plist
       properties:

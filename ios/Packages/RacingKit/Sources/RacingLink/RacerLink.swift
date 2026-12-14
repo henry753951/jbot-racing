@@ -21,9 +21,10 @@ public struct Notice: Equatable, Sendable, Identifiable {
     public let count: Int
 }
 
-/// The phone's connection to the racer. Keeps the racer's hello and newest state, hands
-/// camera frames to consumers (asking for video only while there are any), surfaces the
-/// racer's refusals as `notice`, and reconnects with backoff until `disconnect()`.
+/// The phone's connection to the racer. Keeps the racer's hello, newest state, run presets
+/// and newest run status, hands camera frames to consumers (asking for video only while
+/// there are any), surfaces the racer's refusals as `notice`, and reconnects with backoff
+/// until `disconnect()`.
 ///
 /// The racer is the authority on driving: it stops the motors when drives stop arriving
 /// or this connection closes. The link only avoids sending drives it knows the racer
@@ -43,6 +44,14 @@ public final class RacerLink {
     /// until a state confirms it, the racer's state otherwise. Changes only when it flips,
     /// so views can read it without following every state.
     public private(set) var isEstopped = false
+    /// The racer's run presets, in the order it sent them; replaced on every new connection.
+    public private(set) var presets: [RunPreset] = []
+    /// The racer's newest run status, kept after the connection drops so the last run's
+    /// result stays readable; nil until the racer reports a run.
+    public private(set) var run: RunStatus?
+    /// Seconds per lap of `run`, in order, as this phone saw each lap complete; a lap that
+    /// completed while it was not connected is missing.
+    public private(set) var lapTimes: [Double] = []
     public private(set) var notice: Notice?
 
     @ObservationIgnored private let transport: any RacerTransport
@@ -120,7 +129,7 @@ public final class RacerLink {
             estopRequest = estop.engaged
             updateEstopped()
             commandOutbox.yield(text)
-        case .drive, .manualDrive, .setMaxDuty, .record, .video:
+        case .drive, .manualDrive, .setMaxDuty, .setManualRise, .record, .video, .startRun, .stopRun:
             commandOutbox.yield(text)
         }
         return true
@@ -258,12 +267,25 @@ public final class RacerLink {
                 switch try RacerMessage(decoding: text) {
                 case let .hello(hello):
                     self.hello = hello
+                    presets = []
                 case let .state(state):
                     if estopRequest == state.estopped {
                         estopRequest = nil
                     }
                     latest = state
                     updateEstopped()
+                case let .runPreset(preset):
+                    presets.append(preset)
+                case let .runStatus(status):
+                    var lapsSeen = run?.lap ?? 0
+                    if status.run != run?.run {
+                        lapTimes = []
+                        lapsSeen = 0
+                    }
+                    if status.lap > lapsSeen, status.lastLapS > 0 {
+                        lapTimes.append(status.lastLapS)
+                    }
+                    run = status
                 case let .error(error):
                     raise(error.message)
                 }

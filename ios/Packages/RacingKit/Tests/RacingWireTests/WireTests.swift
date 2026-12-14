@@ -14,6 +14,18 @@ private var stateObject: [String: Any] {
     ]
 }
 
+private var runStatusObject: [String: Any] {
+    [
+        "type": "run_status", "run": "r1", "preset": "follow-h15", "phase": "running", "message": "", "laps": 2,
+        "lap": 1, "losses": 0, "elapsed_s": 21.5, "last_lap_s": 19.2, "best_lap_s": 19.2, "start_line": false,
+        "curvature": -0.8, "quality": 0.9,
+    ]
+}
+
+private func runStatus(with changes: [String: Any]) throws -> String {
+    try text(runStatusObject.merging(changes) { $1 })
+}
+
 private func text(_ object: [String: Any]) throws -> String {
     try String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self)
 }
@@ -42,6 +54,21 @@ struct ClientEncodingTests {
 
     @Test func `writes booleans as JSON booleans, not numbers`() throws {
         #expect(try ClientMessage.estop(Estop(engaged: true)).encoded() == #"{"engaged":true,"type":"estop"}"#)
+    }
+
+    @Test func `writes run control exactly as the racer's encoder does`() throws {
+        #expect(
+            try ClientMessage.startRun(StartRun(preset: "follow-h15", laps: 2, record: true)).encoded()
+                == #"{"laps":2,"preset":"follow-h15","record":true,"type":"start_run"}"#,
+        )
+        #expect(try ClientMessage.stopRun.encoded() == #"{"type":"stop_run"}"#)
+    }
+
+    @Test func `writes the wheel ramp exactly as the racer's encoder does`() throws {
+        #expect(
+            try ClientMessage.setManualRise(SetManualRise(perS: 1.5)).encoded()
+                == #"{"per_s":1.5,"type":"set_manual_rise"}"#,
+        )
     }
 
     @Test func `writes an imu sample`() throws {
@@ -122,6 +149,26 @@ struct RacerDecodingTests {
             == .error(ErrorMessage(message: "the e-stop is engaged")))
     }
 
+    @Test func `reads run presets and run status`() throws {
+        let preset = #"{"type":"run_preset","name":"follow-h15","mode":"follow","description":"zero losses"}"#
+        #expect(try RacerMessage(decoding: preset) == .runPreset(RunPreset(
+            name: "follow-h15", mode: "follow", description: "zero losses",
+        )))
+        #expect(try RacerMessage(decoding: text(runStatusObject)) == .runStatus(RunStatus(
+            run: "r1", preset: "follow-h15", phase: .running, message: "", laps: 2, lap: 1, losses: 0,
+            elapsedS: 21.5, lastLapS: 19.2, bestLapS: 19.2, startLine: false, curvature: -0.8, quality: 0.9,
+        )))
+        for phase in RunPhase.allCases {
+            let decoded = try RacerMessage(decoding: runStatus(with: ["phase": phase.rawValue]))
+            guard case let .runStatus(status) = decoded else {
+                Issue.record("expected a run status, got \(decoded)")
+                return
+            }
+            #expect(status.phase == phase)
+            #expect(status.phase.isFinal == [.finished, .failed, .stopped].contains(phase))
+        }
+    }
+
     @Test func `accepts an integer where a float is expected`() throws {
         let decoded = try RacerMessage(decoding: state(with: ["left": 0, "camera_fps": 30]))
         guard case let .state(state) = decoded else {
@@ -148,6 +195,15 @@ struct RacerDecodingTests {
             #"{"type":"hello","name":"j","camera_width":640.0,"camera_height":480,"camera_fps":30,"command_timeout_s":0.3}"#,
         ),
         ("null for a string", #"{"type":"error","message":null}"#),
+        ("a run preset missing its mode", #"{"type":"run_preset","name":"a","description":""}"#),
+        (
+            "a run preset with an extra field",
+            #"{"type":"run_preset","name":"a","mode":"follow","description":"","laps":1}"#,
+        ),
+        ("a run status missing a field", try! text(runStatusObject.filter { $0.key != "start_line" })),
+        ("a run status with an extra field", try! runStatus(with: ["speed": 1])),
+        ("an unknown run phase", try! runStatus(with: ["phase": "paused"])),
+        ("a fraction for a lap count", try! runStatus(with: ["lap": 1.5])),
         ("a number for a bool", try! state(with: ["estopped": 0])),
         ("a number for an optional string", try! state(with: ["recording": 5])),
         (

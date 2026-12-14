@@ -85,62 +85,16 @@ struct SensorChips: View {
     }
 }
 
-/// The duty the motors have now, after the racer's safety rules.
+/// The duty the motors have now, after the racer's safety rules; centred while the racer
+/// has sent no state.
 struct DutyReadout: View {
     let link: RacerLink
 
     var body: some View {
-        if let state = link.latest {
-            HUDPanel(padding: Spacing.medium) {
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    DutyRow(side: "L", duty: state.left)
-                    DutyRow(side: "R", duty: state.right)
-                }
-            }
-            .transition(.opacity)
+        HUDPanel(padding: Spacing.medium, isInteractive: true) {
+            WheelDutyRows(left: link.latest?.left ?? 0, right: link.latest?.right ?? 0)
+                .opacity(link.latest == nil ? 0.5 : 1)
         }
-    }
-}
-
-private struct DutyRow: View {
-    let side: String
-    /// Applied duty in -1...1.
-    let duty: Double
-
-    var body: some View {
-        HStack(spacing: Spacing.small) {
-            Text(verbatim: side)
-                .font(.footnote.monospaced().weight(.semibold))
-                .foregroundStyle(.secondary)
-            DutyBar(duty: duty)
-            Text(duty.formatted(.number.precision(.fractionLength(2)).sign(strategy: .always())))
-                .font(.footnote.monospaced())
-                .frame(minWidth: 44, alignment: .trailing)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(side == "L" ? Text("Left wheel duty") : Text("Right wheel duty"))
-        .accessibilityValue(Text(duty, format: .percent.precision(.fractionLength(0))))
-    }
-}
-
-/// A bar growing left or right from the centre with the duty's sign.
-private struct DutyBar: View {
-    let duty: Double
-
-    var body: some View {
-        Canvas { context, size in
-            let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
-            context.fill(track, with: .color(.primary.opacity(0.12)))
-            let half = size.width / 2
-            let length = half * CGFloat(min(abs(duty), 1))
-            let bar = CGRect(x: duty < 0 ? half - length : half, y: 0, width: length, height: size.height)
-            context.fill(Path(roundedRect: bar, cornerRadius: size.height / 2), with: .color(.primary.opacity(0.85)))
-            context.fill(
-                Path(CGRect(x: half - 0.5, y: 0, width: 1, height: size.height)),
-                with: .color(.primary.opacity(0.4)),
-            )
-        }
-        .frame(height: 6)
     }
 }
 

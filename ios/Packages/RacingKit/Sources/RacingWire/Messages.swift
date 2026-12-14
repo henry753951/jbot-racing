@@ -42,6 +42,21 @@ public struct SetMaxDuty: Equatable, Sendable {
     }
 }
 
+/// How fast either wheel may speed up under `manualDrive`, duty per second, in
+/// `SetManualRise.range`; lower keeps a wheel from spinning on the poster. The racer starts
+/// at `SetManualRise.racerDefault` and does not report it, so a client that changes it keeps
+/// its own value and sends it again on every connection.
+public struct SetManualRise: Equatable, Sendable {
+    public var perS: Double
+
+    public static let range: ClosedRange<Double> = 0.2 ... 20
+    public static let racerDefault = 1.5
+
+    public init(perS: Double) {
+        self.perS = perS
+    }
+}
+
 /// Start (`on`) or stop a run. `label` becomes part of the run's name and must pass
 /// `RunLabel.isValid` to start one; stopping ignores it.
 public struct RecordMessage: Equatable, Sendable {
@@ -60,6 +75,21 @@ public struct Video: Equatable, Sendable {
 
     public init(on: Bool) {
         self.on = on
+    }
+}
+
+/// Start the racer's onboard pilot with one of its `RunPreset`s (by `name`) for `laps` laps,
+/// from just behind the start line; `record` records the run. The racer refuses it while a
+/// run is going. `stop_run`, which stops that run, has no fields.
+public struct StartRun: Equatable, Sendable {
+    public var preset: String
+    public var laps: Int
+    public var record: Bool
+
+    public init(preset: String, laps: Int, record: Bool) {
+        self.preset = preset
+        self.laps = laps
+        self.record = record
     }
 }
 
@@ -193,6 +223,95 @@ public struct StateMessage: Equatable, Sendable {
     }
 }
 
+/// One way the onboard pilot can drive, offered for `StartRun`. The racer sends one per
+/// preset right after `hello`. `mode` is "follow" or "course".
+public struct RunPreset: Equatable, Sendable, Identifiable {
+    public var name: String
+    public var mode: String
+    public var description: String
+
+    public var id: String {
+        name
+    }
+
+    public init(name: String, mode: String, description: String) {
+        self.name = name
+        self.mode = mode
+        self.description = description
+    }
+}
+
+/// A run's phases in order. "placing" waits for the robot to be put just behind the start
+/// line, facing along the track.
+public enum RunPhase: String, Equatable, Sendable, CaseIterable {
+    case starting
+    case placing
+    case countdown
+    case running
+    case finished
+    case failed
+    case stopped
+
+    /// The run is over; nothing follows.
+    public var isFinal: Bool {
+        switch self {
+        case .finished, .failed, .stopped: true
+        case .starting, .placing, .countdown, .running: false
+        }
+    }
+}
+
+/// How the run started by `StartRun` is going, a few times a second and on every change of
+/// phase; the latest also right after connecting. Times are seconds since the robot started
+/// driving; `lastLapS` and `bestLapS` are 0 before the first lap. `lap` counts laps done.
+/// `curvature` (1 / marker side, positive right) and `quality` are the pilot's latest vote;
+/// `startLine` is whether the start line is in view just ahead. `message` is for people.
+public struct RunStatus: Equatable, Sendable {
+    public var run: String
+    public var preset: String
+    public var phase: RunPhase
+    public var message: String
+    public var laps: Int
+    public var lap: Int
+    public var losses: Int
+    public var elapsedS: Double
+    public var lastLapS: Double
+    public var bestLapS: Double
+    public var startLine: Bool
+    public var curvature: Double
+    public var quality: Double
+
+    public init(
+        run: String,
+        preset: String,
+        phase: RunPhase,
+        message: String,
+        laps: Int,
+        lap: Int,
+        losses: Int,
+        elapsedS: Double,
+        lastLapS: Double,
+        bestLapS: Double,
+        startLine: Bool,
+        curvature: Double,
+        quality: Double,
+    ) {
+        self.run = run
+        self.preset = preset
+        self.phase = phase
+        self.message = message
+        self.laps = laps
+        self.lap = lap
+        self.losses = losses
+        self.elapsedS = elapsedS
+        self.lastLapS = lastLapS
+        self.bestLapS = bestLapS
+        self.startLine = startLine
+        self.curvature = curvature
+        self.quality = quality
+    }
+}
+
 /// A request the racer refused, and why.
 public struct ErrorMessage: Equatable, Sendable {
     public var message: String
@@ -210,8 +329,11 @@ public enum ClientMessage: Equatable, Sendable {
     case manualDrive(Drive)
     case estop(Estop)
     case setMaxDuty(SetMaxDuty)
+    case setManualRise(SetManualRise)
     case record(RecordMessage)
     case video(Video)
+    case startRun(StartRun)
+    case stopRun
     case imu(Imu)
     case pose(Pose)
     case marker(Marker)
@@ -220,6 +342,8 @@ public enum ClientMessage: Equatable, Sendable {
 public enum RacerMessage: Equatable, Sendable {
     case hello(Hello)
     case state(StateMessage)
+    case runPreset(RunPreset)
+    case runStatus(RunStatus)
     case error(ErrorMessage)
 }
 

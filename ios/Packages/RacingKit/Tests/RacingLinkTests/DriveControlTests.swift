@@ -35,6 +35,22 @@ struct StickMixTests {
         #expect(Drive(throttle: 1, turn: 0, scale: -1) == Drive(left: 0, right: 0))
     }
 
+    @Test func `the throttle expo slows light pushes but keeps full throttle`() {
+        let half = Drive(throttle: 0.5, turn: 0, scale: 1, throttleExpo: 0.6)
+        #expect(abs(half.left - 0.275) < 1e-12)
+        #expect(half.left == half.right)
+        #expect(Drive(throttle: 1, turn: 0, scale: 1, throttleExpo: 0.6) == Drive(left: 1, right: 1))
+        let reverse = Drive(throttle: -0.5, turn: 0, scale: 1, throttleExpo: 0.6)
+        #expect(abs(reverse.left + 0.275) < 1e-12)
+    }
+
+    @Test func `the throttle curve is linear without expo and cubic at full expo`() {
+        #expect(Drive.throttleCurve(0.3, expo: 0) == 0.3)
+        #expect(abs(Drive.throttleCurve(0.5, expo: 1) - 0.125) < 1e-12)
+        #expect(Drive.throttleCurve(2, expo: 5) == 1)
+        #expect(Drive.throttleCurve(-1, expo: 0.6) == -1)
+    }
+
     @Test func `a centred stick stops`() {
         #expect(Drive(throttle: 0, turn: 0, scale: 0.7) == .stop)
     }
