@@ -10,13 +10,16 @@
 - 一開始說好只能改相機；之後使用者在黑色輪胎上貼了膠帶，需要確認這樣是否符合規則。
 - 比賽大約在 2026-12-15。
 
-## 兩個分支
+## 兩種跑法（都在 `main`，用參數選）
 
-| 分支 | 內容 | 實車成績 |
-| --- | --- | --- |
-| `feat/track-race-fastest` | **最快的 0 失誤版** | 三圈 **55.5 秒**（18.6 / 18.2 / 18.7），0 失誤 |
-| `feat/track-race-latest` | 上面那版，再加三個 commit：輪子加速限制、直線加速（預設關）、`reach`（切彎） | 輪子限制：56.3 秒、0 失誤，跟之前差不多；另外兩項還沒上車測 |
-| `feat/track-course-map` | latest 再加學習式賽道地圖（另一個對話做的） | 還沒上車測 |
+原本的三個分支（`feat/track-race-fastest`、`feat/track-race-latest`、`feat/track-course-map`）都已經合進 `main`，之後一律在 `main` 上開發，不再用這三個分支。
+
+| 跑法 | 指令 | 內容 | 實車成績 |
+| --- | --- | --- | --- |
+| **循跡（零失誤）** | `follow --laps 3`，只給參數 | 跟著虛線，零失誤優先；含輪子加速限制，直線加速和 `reach` 預設關閉 | 三圈 **55.5 秒**（h15，18.6 / 18.2 / 18.7），0 失誤；加輪子限制 56.3 秒 |
+| **賽道地圖（衝速度）** | 先 `follow --learn course.json`，再 `follow --laps 3 --course course.json` | 分段記住賽道，直線加速、難彎提前減速 | 還沒上車測 |
+
+不加 `--course` / `--learn` 時，賽道地圖完全不起作用，所以改地圖不會影響循跡版的成績。改感知或 `Gains` 會同時影響兩種跑法，要先用循跡版驗證。
 
 最快版的指令（在車上執行）：
 
@@ -72,7 +75,7 @@
 接下來的測試順序：
 
 1. 把輪胎擦乾淨（可能有殘膠），再用 `deadband.sh` 重量起轉功率。如果不是約 0.07，就改 `control.py` 的 `DEADBAND`。
-2. 把 `feat/track-course-map` 部署到車上，從起跑線原地起跑，基準和學習一起跑：
+2. 把 `main` 部署到車上，從起跑線原地起跑，基準和學習一起跑：
    `follow --laps 3 --seconds 120 --learn course.json --log ref.steps.json`，參數用 h15 那組。
    學習只會記錄、不會改參數，所以跑出來的三圈時間可以直接跟 55.5 秒比；第 2、3 圈會學成賽道地圖。如果印出 "the laps disagree"，把 log 交給做地圖的那個對話看。
 3. 編輯 `course.json`：
@@ -108,7 +111,7 @@
 
 - 從起跑線開始數路段（直線、左彎、右彎）。
 - 用 `follow --learn course.json` 跑一趟學習，用 `follow --course course.json` 比賽：直線加速，已知的難彎提前減速。
-- 已經做好，在分支 **`feat/track-course-map`**（以 `feat/track-race-latest` 為基礎）。新增 `course.py`，`pilot.py` 和 `cli.py` 各加一點掛勾。68 個測試通過，**還沒上車測**。
+- 已經做好，現在在 **`main`** 上（原本的 `feat/track-course-map`）。新增 `course.py`，`pilot.py` 和 `cli.py` 各加一點掛勾。68 個測試通過，**還沒上車測**。
 - 三趟舊紀錄每一圈都切成同樣的 15 段：S L S L S R S L S R S L S L S（S 是直線，L 左彎，R 右彎）。
 - 輪胎貼了膠帶，每段長度都會變，要**重新學習**：在起跑線原地起跑，跑 `follow --laps 3 --seconds 120 --learn course.json`。
 - 然後編輯 `course.json`，給直線段加 `boost` / `brake`，給那兩個難彎降 `base`。

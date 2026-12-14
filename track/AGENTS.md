@@ -51,6 +51,20 @@ racer's duty, [-1, 1].
 The camera picture is the racer's corrected one (undistorted, 640x480,
 `racer/src/jbot_racer/correction.py`); everything here assumes it.
 
+## Two race modes
+
+Both live on `main` and are chosen per run; neither needs a branch.
+
+| Mode | How to run | What changes it |
+| --- | --- | --- |
+| Follow: the dashes, zero losses first | `follow --laps 3` with gains only | `Gains` in `control.py`, `perception.py` |
+| Course map: learned segments, faster on straights | `follow --laps 3 --course course.json` after one `--learn` run | `course.py` and the edited `course.json` |
+
+Without `--course` or `--learn` the course map is `UNMAPPED`, which hands the run's
+gains back unchanged, so work on the map cannot move the follow mode's times. A change
+to perception or `Gains` moves both; check it on the follow mode first. Record each
+measured run in `docs/race-handoff.md` with its mode.
+
 ## Run
 
 `--racer` works as in the station: a URL, `HOST` or `HOST:PORT`, defaulting to
