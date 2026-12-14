@@ -1,0 +1,193 @@
+import Foundation
+
+public extension ClientMessage {
+    /// One JSON object carrying exactly the message's fields and its `type`, which is what
+    /// the racer accepts. Throws `WireError` when a number is not finite, which the racer
+    /// would refuse.
+    func encoded() throws(WireError) -> String {
+        var object: [String: Any] = ["type": typeName]
+        for (name, value) in fields {
+            switch value {
+            case let .float(number):
+                guard number.isFinite else { throw WireError("\(typeName).\(name): \(number) is not finite") }
+                object[name] = number
+            case let .bool(flag):
+                object[name] = flag
+            case let .string(text):
+                object[name] = text
+            }
+        }
+        do {
+            let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+            return String(decoding: data, as: UTF8.self)
+        } catch {
+            throw WireError("\(typeName): \(error.localizedDescription)")
+        }
+    }
+
+    var typeName: String {
+        switch self {
+        case .drive: "drive"
+        case .estop: "estop"
+        case .setMaxDuty: "set_max_duty"
+        case .record: "record"
+        case .video: "video"
+        case .imu: "imu"
+        case .pose: "pose"
+        case .marker: "marker"
+        }
+    }
+
+    private var fields: [(String, FieldValue)] {
+        switch self {
+        case let .drive(drive):
+            return [("left", .float(drive.left)), ("right", .float(drive.right))]
+        case let .estop(estop):
+            return [("engaged", .bool(estop.engaged))]
+        case let .setMaxDuty(message):
+            return [("max_duty", .float(message.maxDuty))]
+        case let .record(record):
+            return [("on", .bool(record.on)), ("label", .string(record.label))]
+        case let .video(video):
+            return [("on", .bool(video.on))]
+        case let .imu(imu):
+            return [
+                ("t", .float(imu.t)),
+                ("gyro_x", .float(imu.gyroX)), ("gyro_y", .float(imu.gyroY)), ("gyro_z", .float(imu.gyroZ)),
+                ("accel_x", .float(imu.accelX)), ("accel_y", .float(imu.accelY)), ("accel_z", .float(imu.accelZ)),
+                ("gravity_x", .float(imu.gravityX)), ("gravity_y", .float(imu.gravityY)),
+                ("gravity_z", .float(imu.gravityZ)),
+            ]
+        case let .pose(pose):
+            return [
+                ("t", .float(pose.t)),
+                ("x", .float(pose.x)), ("y", .float(pose.y)), ("z", .float(pose.z)),
+                ("qx", .float(pose.qx)), ("qy", .float(pose.qy)), ("qz", .float(pose.qz)), ("qw", .float(pose.qw)),
+                ("tracking", .string(pose.tracking.rawValue)),
+            ]
+        case let .marker(marker):
+            var fields: [(String, FieldValue)] = [
+                ("t", .float(marker.t)),
+                ("payload", .string(marker.payload)),
+                ("symbology", .string(marker.symbology.rawValue)),
+            ]
+            for (index, corner) in marker.corners.enumerated() {
+                fields += [
+                    ("x\(index)", .float(corner.x)),
+                    ("y\(index)", .float(corner.y)),
+                    ("z\(index)", .float(corner.z)),
+                ]
+            }
+            return fields
+        }
+    }
+}
+
+private enum FieldValue {
+    case float(Double)
+    case bool(Bool)
+    case string(String)
+}
+
+public extension RacerMessage {
+    /// The racer message `text` encodes. Throws `WireError` unless it names a racer message
+    /// type and carries exactly its fields with the right JSON types, as the Python decoder
+    /// does: floats must be finite, and an int field refuses `1.0` as Python's does.
+    init(decoding text: String) throws(WireError) {
+        let raw: Any
+        do {
+            raw = try JSONSerialization.jsonObject(with: Data(text.utf8))
+        } catch {
+            throw WireError("not JSON: \(error.localizedDescription)")
+        }
+        guard var body = raw as? [String: Any] else { throw WireError("not a JSON object") }
+        let type = body.removeValue(forKey: "type")
+        switch type as? String {
+        case "hello":
+            let fields = try Fields(
+                "hello",
+                body,
+                ["name", "camera_width", "camera_height", "camera_fps", "command_timeout_s"],
+            )
+            self = try .hello(Hello(
+                name: fields.string("name"),
+                cameraWidth: fields.int("camera_width"),
+                cameraHeight: fields.int("camera_height"),
+                cameraFps: fields.int("camera_fps"),
+                commandTimeoutS: fields.float("command_timeout_s"),
+            ))
+        case "state":
+            let fields = try Fields(
+                "state",
+                body,
+                ["t", "left", "right", "estopped", "max_duty", "recording", "recorded_frames", "camera_fps"],
+            )
+            self = try .state(StateMessage(
+                t: fields.float("t"),
+                left: fields.float("left"),
+                right: fields.float("right"),
+                estopped: fields.bool("estopped"),
+                maxDuty: fields.float("max_duty"),
+                recording: fields.optionalString("recording"),
+                recordedFrames: fields.int("recorded_frames"),
+                cameraFps: fields.float("camera_fps"),
+            ))
+        case "error":
+            let fields = try Fields("error", body, ["message"])
+            self = try .error(ErrorMessage(message: fields.string("message")))
+        default:
+            throw WireError("unknown type \(type.map { "\($0)" } ?? "nil")")
+        }
+    }
+}
+
+/// The body of one message, checked to carry exactly `expected` keys.
+private struct Fields {
+    let type: String
+    let body: [String: Any]
+
+    init(_ type: String, _ body: [String: Any], _ expected: [String]) throws(WireError) {
+        guard Set(body.keys) == Set(expected) else {
+            throw WireError("\(type): expected fields \(expected.sorted()), got \(body.keys.sorted())")
+        }
+        self.type = type
+        self.body = body
+    }
+
+    func string(_ key: String) throws(WireError) -> String {
+        guard let value = body[key] as? String else { throw invalid(key, "str") }
+        return value
+    }
+
+    func optionalString(_ key: String) throws(WireError) -> String? {
+        if body[key] is NSNull { return nil }
+        return try string(key)
+    }
+
+    func bool(_ key: String) throws(WireError) -> Bool {
+        guard let number = body[key] as? NSNumber, Self.isBool(number) else { throw invalid(key, "bool") }
+        return number.boolValue
+    }
+
+    func int(_ key: String) throws(WireError) -> Int {
+        guard let number = body[key] as? NSNumber, !Self.isBool(number), !CFNumberIsFloatType(number) else {
+            throw invalid(key, "int")
+        }
+        return number.intValue
+    }
+
+    func float(_ key: String) throws(WireError) -> Double {
+        guard let number = body[key] as? NSNumber, !Self.isBool(number), number.doubleValue.isFinite else {
+            throw invalid(key, "float")
+        }
+        return number.doubleValue
+    }
+
+    private static func isBool(_ number: NSNumber) -> Bool {
+        CFGetTypeID(number) == CFBooleanGetTypeID()
+    }
+
+    private func invalid(_ key: String, _ kind: String) -> WireError {
+        WireError("\(type).\(key): \(body[key].map { "\($0)" } ?? "nil") is not a valid \(kind)")
+    }
+}

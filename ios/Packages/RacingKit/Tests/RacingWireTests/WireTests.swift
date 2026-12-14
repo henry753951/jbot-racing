@@ -1,0 +1,210 @@
+import Foundation
+import RacingWire
+import Testing
+
+/// The JSON object `text` encodes, for comparing fields regardless of key order.
+private func object(_ text: String) throws -> NSDictionary {
+    try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSDictionary)
+}
+
+private var stateObject: [String: Any] {
+    [
+        "type": "state", "t": 1_765_000_000.25, "left": 0.2, "right": -0.1, "estopped": false, "max_duty": 0.3,
+        "recording": NSNull(), "recorded_frames": 0, "camera_fps": 29.5,
+    ]
+}
+
+private func text(_ object: [String: Any]) throws -> String {
+    try String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+}
+
+private func state(with changes: [String: Any]) throws -> String {
+    try text(stateObject.merging(changes) { $1 })
+}
+
+struct ClientEncodingTests {
+    @Test func `writes each message with exactly the fields the racer expects`() throws {
+        let cases: [(ClientMessage, NSDictionary)] = [
+            (.drive(Drive(left: 0.5, right: -0.25)), ["type": "drive", "left": 0.5, "right": -0.25]),
+            (.estop(Estop(engaged: true)), ["type": "estop", "engaged": true]),
+            (.setMaxDuty(SetMaxDuty(maxDuty: 0.4)), ["type": "set_max_duty", "max_duty": 0.4]),
+            (.record(RecordMessage(on: true, label: "lap_1")), ["type": "record", "on": true, "label": "lap_1"]),
+            (.video(Video(on: false)), ["type": "video", "on": false]),
+        ]
+        for (message, expected) in cases {
+            #expect(try object(message.encoded()) == expected)
+        }
+    }
+
+    @Test func `writes booleans as JSON booleans, not numbers`() throws {
+        #expect(try ClientMessage.estop(Estop(engaged: true)).encoded() == #"{"engaged":true,"type":"estop"}"#)
+    }
+
+    @Test func `writes an imu sample`() throws {
+        let imu = Imu(
+            t: 1_765_700_000.125,
+            gyro: SIMD3(0.1, -0.2, 0.3),
+            accel: SIMD3(0.4, 0.5, -0.6),
+            gravity: SIMD3(0, -9.80665, 0),
+        )
+        #expect(try object(ClientMessage.imu(imu).encoded()) == [
+            "type": "imu", "t": 1_765_700_000.125,
+            "gyro_x": 0.1, "gyro_y": -0.2, "gyro_z": 0.3,
+            "accel_x": 0.4, "accel_y": 0.5, "accel_z": -0.6,
+            "gravity_x": 0, "gravity_y": -9.80665, "gravity_z": 0,
+        ])
+    }
+
+    @Test func `writes a pose`() throws {
+        let pose = Pose(
+            t: 1_765_700_000.5,
+            position: SIMD3(1, 0.1, -2),
+            orientation: SIMD4(0, 0.7071, 0, 0.7071),
+            tracking: .notAvailable,
+        )
+        #expect(try object(ClientMessage.pose(pose).encoded()) == [
+            "type": "pose", "t": 1_765_700_000.5, "x": 1, "y": 0.1, "z": -2,
+            "qx": 0, "qy": 0.7071, "qz": 0, "qw": 0.7071, "tracking": "not_available",
+        ])
+    }
+
+    @Test func `writes a marker with its corners in order`() throws {
+        let marker = Marker(t: 2, payload: "M7", symbology: .dataMatrix, corners: [
+            SIMD3(0, 0, 0), SIMD3(0.1, 0, 0), SIMD3(0.1, 0, 0.1), SIMD3(0, 0, 0.1),
+        ])
+        #expect(try object(ClientMessage.marker(marker).encoded()) == [
+            "type": "marker", "t": 2, "payload": "M7", "symbology": "datamatrix",
+            "x0": 0, "y0": 0, "z0": 0, "x1": 0.1, "y1": 0, "z1": 0,
+            "x2": 0.1, "y2": 0, "z2": 0.1, "x3": 0, "y3": 0, "z3": 0.1,
+        ])
+    }
+
+    @Test func `keeps the full precision of a Unix time`() throws {
+        let encoded = try ClientMessage.pose(Pose(
+            t: 1_765_700_000.123456,
+            position: .zero,
+            orientation: SIMD4(0, 0, 0, 1),
+            tracking: .normal,
+        )).encoded()
+        #expect(try object(encoded)["t"] as? Double == 1_765_700_000.123456)
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func `refuses a number that is not finite`(value: Double) {
+        #expect(throws: WireError.self) {
+            try ClientMessage.drive(Drive(left: value, right: 0)).encoded()
+        }
+    }
+}
+
+struct RacerDecodingTests {
+    @Test func `reads hello, state and error`() throws {
+        let hello = try text([
+            "type": "hello", "name": "jetbot", "camera_width": 640, "camera_height": 480, "camera_fps": 30,
+            "command_timeout_s": 0.3,
+        ])
+        #expect(try RacerMessage(decoding: hello) == .hello(Hello(
+            name: "jetbot", cameraWidth: 640, cameraHeight: 480, cameraFps: 30, commandTimeoutS: 0.3,
+        )))
+        let expected = StateMessage(
+            t: 1_765_000_000.25, left: 0.2, right: -0.1, estopped: false, maxDuty: 0.3, recording: nil,
+            recordedFrames: 0, cameraFps: 29.5,
+        )
+        #expect(try RacerMessage(decoding: text(stateObject)) == .state(expected))
+        var recording = expected
+        recording.recording = "20261214-101500-lap"
+        #expect(try RacerMessage(decoding: state(with: ["recording": "20261214-101500-lap"])) == .state(recording))
+        #expect(try RacerMessage(decoding: #"{"type":"error","message":"the e-stop is engaged"}"#)
+            == .error(ErrorMessage(message: "the e-stop is engaged")))
+    }
+
+    @Test func `accepts an integer where a float is expected`() throws {
+        let decoded = try RacerMessage(decoding: state(with: ["left": 0, "camera_fps": 30]))
+        guard case let .state(state) = decoded else {
+            Issue.record("expected a state, got \(decoded)")
+            return
+        }
+        #expect(state.left == 0)
+        #expect(state.cameraFps == 30)
+    }
+
+    static let malformed: [(String, String)] = [
+        ("not JSON", "{"),
+        ("not an object", "[1]"),
+        ("a client message", #"{"type":"drive","left":0,"right":0}"#),
+        ("no type", #"{"message":"x"}"#),
+        ("a missing field", try! text(stateObject.filter { $0.key != "camera_fps" })),
+        ("an extra field", try! state(with: ["speed": 1])),
+        ("a string for a float", try! state(with: ["left": "0.2"])),
+        ("a bool for a float", try! state(with: ["left": true])),
+        ("a bool for an int", try! state(with: ["recorded_frames": true])),
+        ("a fraction for an int", try! state(with: ["recorded_frames": 1.5])),
+        (
+            "a float for an int",
+            #"{"type":"hello","name":"j","camera_width":640.0,"camera_height":480,"camera_fps":30,"command_timeout_s":0.3}"#,
+        ),
+        ("null for a string", #"{"type":"error","message":null}"#),
+        ("a number for a bool", try! state(with: ["estopped": 0])),
+        ("a number for an optional string", try! state(with: ["recording": 5])),
+        (
+            "a float too large to be finite",
+            try! state(with: ["t": 0]).replacingOccurrences(of: #""t":0"#, with: #""t":1e400"#),
+        ),
+    ]
+
+    @Test(arguments: malformed)
+    func `refuses a malformed message`(_: String, text: String) {
+        #expect(throws: WireError.self) {
+            try RacerMessage(decoding: text)
+        }
+    }
+}
+
+struct FrameTests {
+    @Test func `reads a frame built byte by byte`() throws {
+        // seq 258 as little-endian uint32, t = 1.5 as little-endian float64, then three JPEG bytes.
+        let bytes = Data([
+            0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x3F, 0xFF, 0xD8, 0xD9,
+        ])
+        let frame = try Frame(decoding: bytes)
+        #expect(frame.seq == 258)
+        #expect(frame.t == 1.5)
+        #expect(frame.jpeg == Data([0xFF, 0xD8, 0xD9]))
+    }
+
+    @Test func `keeps the full precision of a Unix time and the largest sequence`() throws {
+        var data = Data()
+        withUnsafeBytes(of: UInt32.max.littleEndian) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: 1_765_700_000.123456.bitPattern.littleEndian) { data.append(contentsOf: $0) }
+        data.append(0xFF)
+        let frame = try Frame(decoding: data)
+        #expect(frame.seq == .max)
+        #expect(frame.t == 1_765_700_000.123456)
+    }
+
+    @Test func `reads a frame from a slice of a larger buffer`() throws {
+        let buffer = Data([0xAA, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF0, 0x3F, 0x42])
+        let frame = try Frame(decoding: buffer.dropFirst())
+        #expect(frame.seq == 1)
+        #expect(frame.t == 1)
+        #expect(frame.jpeg == Data([0x42]))
+    }
+
+    @Test func `refuses a message with no picture after the header`() {
+        #expect(throws: WireError.self) {
+            try Frame(decoding: Data(count: Frame.headerSize))
+        }
+    }
+}
+
+struct RunLabelTests {
+    @Test(arguments: ["lap", "lap_1", "a-b", "0", String(repeating: "x", count: 40)])
+    func `accepts what the racer accepts`(label: String) {
+        #expect(RunLabel.isValid(label))
+    }
+
+    @Test(arguments: ["", "Lap", "lap 1", "lap.1", "läp", String(repeating: "x", count: 41)])
+    func `refuses what the racer refuses`(label: String) {
+        #expect(!RunLabel.isValid(label))
+    }
+}

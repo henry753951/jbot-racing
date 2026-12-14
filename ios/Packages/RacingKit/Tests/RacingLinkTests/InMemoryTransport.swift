@@ -1,0 +1,131 @@
+import Foundation
+import RacingLink
+import Synchronization
+import Testing
+
+/// Connects the link to in-process racer peers instead of a socket.
+final class InMemoryTransport: RacerTransport {
+    /// The racer side of every accepted connection, in order.
+    let peers: AsyncStream<RacerPeer>
+    private let acceptor: AsyncStream<RacerPeer>.Continuation
+    private let refusals = Mutex(0)
+    private let attempts = Mutex(0)
+
+    init() {
+        (peers, acceptor) = AsyncStream.makeStream(of: RacerPeer.self)
+    }
+
+    var connectAttempts: Int {
+        attempts.withLock { $0 }
+    }
+
+    func refuseConnections(_ count: Int) {
+        refusals.withLock { $0 = count }
+    }
+
+    func connect(to _: RacerAddress) async throws -> any RacerConnection {
+        attempts.withLock { $0 += 1 }
+        let refused = refusals.withLock { remaining in
+            guard remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }
+        if refused {
+            throw URLError(.cannotConnectToHost)
+        }
+        let (toRacer, toRacerContinuation) = AsyncThrowingStream.makeStream(of: String.self)
+        let (toClient, toClientContinuation) = AsyncThrowingStream.makeStream(of: SocketMessage.self)
+        acceptor.yield(RacerPeer(incoming: toRacer, outgoing: toClientContinuation))
+        return InMemoryConnection(incoming: toClient, outgoing: toRacerContinuation)
+    }
+}
+
+private struct InMemoryConnection: RacerConnection {
+    let incoming: AsyncThrowingStream<SocketMessage, any Error>
+    let outgoing: AsyncThrowingStream<String, any Error>.Continuation
+
+    func send(_ text: String) async throws {
+        outgoing.yield(text)
+    }
+
+    func close() {
+        outgoing.finish()
+    }
+}
+
+/// Plays the racer on one connection.
+actor RacerPeer {
+    private var incoming: AsyncThrowingStream<String, any Error>.AsyncIterator
+    private let outgoing: AsyncThrowingStream<SocketMessage, any Error>.Continuation
+
+    init(
+        incoming: AsyncThrowingStream<String, any Error>,
+        outgoing: AsyncThrowingStream<SocketMessage, any Error>.Continuation,
+    ) {
+        self.incoming = incoming.makeAsyncIterator()
+        self.outgoing = outgoing
+    }
+
+    /// The next text message from the client, or nil once it closed the connection.
+    func next() async throws -> String? {
+        var iterator = incoming
+        defer { incoming = iterator }
+        return try await iterator.next(isolation: self)
+    }
+
+    /// The next message from the client whose type is not one of `skipping`.
+    func next(skipping types: Set<String>) async throws -> String? {
+        while let text = try await next() {
+            if try !types.contains(ClientText(text).type) { return text }
+        }
+        return nil
+    }
+
+    func send(json object: [String: any Sendable]) throws {
+        let data = try JSONSerialization.data(withJSONObject: object)
+        outgoing.yield(.text(String(decoding: data, as: UTF8.self)))
+    }
+
+    func sendText(_ text: String) {
+        outgoing.yield(.text(text))
+    }
+
+    func sendHello(name: String = "jetbot") throws {
+        try send(json: [
+            "type": "hello", "name": name, "camera_width": 640, "camera_height": 480, "camera_fps": 30,
+            "command_timeout_s": 0.3,
+        ])
+    }
+
+    func sendState(estopped: Bool = false, maxDuty: Double = 0.3, recording: String? = nil) throws {
+        try send(json: [
+            "type": "state", "t": 1_765_000_000.25, "left": 0.2, "right": -0.1, "estopped": estopped,
+            "max_duty": maxDuty, "recording": recording.map { $0 as any Sendable } ?? NSNull(), "recorded_frames": 0,
+            "camera_fps": 29.5,
+        ])
+    }
+
+    func sendError(_ message: String) throws {
+        try send(json: ["type": "error", "message": message])
+    }
+
+    func sendBinary(_ data: Data) {
+        outgoing.yield(.binary(data))
+    }
+
+    func close() {
+        outgoing.finish()
+    }
+}
+
+/// A client message as the racer would read it: its type and raw fields.
+struct ClientText {
+    let type: String
+    let fields: [String: Any]
+
+    init(_ text: String) throws {
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        type = try #require(object.removeValue(forKey: "type") as? String)
+        fields = object
+    }
+}

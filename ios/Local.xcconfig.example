@@ -1,0 +1,4 @@
+// Copy to Local.xcconfig to run on a device. A free Apple ID needs a bundle
+// identifier nobody else has registered, so include your team ID in it.
+DEVELOPMENT_TEAM = ABCDE12345
+JBOT_RACING_BUNDLE_ID = dev.jbot.racing.ABCDE12345
