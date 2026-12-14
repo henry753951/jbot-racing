@@ -1,6 +1,30 @@
 [
-  {"name": "laps", "mode": "follow", "description": "reports each lap, then finishes"},
-  {"name": "forever", "mode": "follow", "description": "drives until stopped"},
-  {"name": "crash", "mode": "course", "description": "fails at once"},
-  {"name": "broken"}
+  {
+    "name": "laps",
+    "mode": "follow",
+    "description": "reports each lap, then finishes"
+  },
+  {
+    "name": "forever",
+    "mode": "follow",
+    "description": "drives until stopped"
+  },
+  {
+    "name": "crash",
+    "mode": "course",
+    "description": "fails at once"
+  },
+  {
+    "name": "look",
+    "mode": "watch",
+    "description": "sends what it sees until stopped"
+  },
+  {
+    "name": "wheels",
+    "mode": "calibrate",
+    "description": "measures the wheels, then finishes"
+  },
+  {
+    "name": "broken"
+  }
 ]

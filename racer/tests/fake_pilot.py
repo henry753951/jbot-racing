@@ -6,7 +6,7 @@ import sys
 
 from websockets.asyncio.client import connect
 
-from jbot_racing_wire import Drive, MapPose, RunStatus, encode_client
+from jbot_racing_wire import Drive, MapPose, PilotView, RunStatus, WheelCalibration, encode_client
 
 
 async def main() -> None:
@@ -43,6 +43,34 @@ async def main() -> None:
         )
 
     async with connect(args.racer) as racer:
+        if args.preset == "look":
+            view = PilotView(
+                args.run,
+                0.4,
+                1.7,
+                0.5,
+                False,
+                0.0,
+                0.0,
+                2.0,
+                "0.1,0.2",
+                "g.",
+                2,
+                1,
+                -2.0,
+                2.0,
+                0.3,
+                3.3,
+            )
+            while True:
+                await racer.send(status("running", 0))
+                await racer.send(encode_client(view))
+                await asyncio.sleep(0.05)
+        if args.preset == "wheels":
+            await racer.send(status("running", 0))
+            await racer.send(encode_client(WheelCalibration(args.run, 0.09, 0.1, 20.0, 13.0, 1.0)))
+            await racer.send(status("finished", 0))
+            return
         await racer.send(status("placing", 0))
         await racer.send(encode_client(Drive(0.2, 0.2)))
         if args.preset == "forever":

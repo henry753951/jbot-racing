@@ -15,7 +15,7 @@ gone. Python 3.12 managed by uv. Read the root `AGENTS.md` first.
 | `src/jbot_racer/recorder.py`    | `Recorder`: runs on disk in the `jbot_racing_wire.runlog` format, written on one thread per run |
 | `src/jbot_racer/correction.py`  | `CameraCorrection` (undistortion and pink-cast compensation from `../calibration/`), `CorrectedCamera` (a `Camera` that applies it on a worker thread) |
 | `src/jbot_racer/static.py`      | `StaticFiles`: the built dashboard's files, path-checked, read off the event loop |
-| `src/jbot_racer/server.py`      | `RacerServer`: the WebSocket at `/ws`, video fan-out, `State` at 10 Hz, phone samples into the recorder, runs from `StartRun` (presets after `Hello`, `RunStatus` and `MapPose` passed on to every client, stopped by `StopRun`, the e-stop or the starting client leaving), the dashboard through `process_request` |
+| `src/jbot_racer/server.py`      | `RacerServer`: the WebSocket at `/ws`, video fan-out, `State` at 10 Hz, phone samples into the recorder, runs from `StartRun` (presets after `Hello`, `RunStatus`, `MapPose`, `PilotView` and `WheelCalibration` passed on to every client, the latest calibration repeated after `Hello`, the stick allowed only during a `watch` run, stopped by `StopRun`, the e-stop or the starting client leaving), the dashboard through `process_request` |
 | `src/jbot_racer/pilot.py`       | `PilotLauncher`: the onboard pilot (`../track`'s `jbot-track race`) as a child process, one at a time; its presets from `presets.json` |
 | `src/jbot_racer/cli.py`         | Composition root and `jbot-racer` CLI; the only place that wires modules |
 | `src/jbot_racer/sim/`           | Dev-only stand-ins: `SimulatedCamera` (Pillow)                          |

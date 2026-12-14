@@ -30,6 +30,7 @@ from jbot_racing_wire import (
     ManualDrive,
     MapPose,
     Marker,
+    PilotView,
     Pose,
     Record,
     RunStatus,
@@ -39,6 +40,7 @@ from jbot_racing_wire import (
     State,
     StopRun,
     Video,
+    WheelCalibration,
     decode_client,
     encode_frame,
     encode_racer,
@@ -104,6 +106,8 @@ class RacerServer:
         self._recorder = recorder
         self._pilot = pilot
         self._run: RunStatus | None = None
+        self._run_mode: str | None = None
+        self._wheels: WheelCalibration | None = None
         self._run_owner: _Client | None = None
         self._run_stopped_because: str | None = None
         self._run_watch: asyncio.Task[None] | None = None
@@ -187,6 +191,8 @@ class RacerServer:
                 await connection.send(encode_racer(preset))
             if self._run is not None:
                 await connection.send(encode_racer(self._run))
+            if self._wheels is not None:
+                await connection.send(encode_racer(self._wheels))
             async for text in connection:
                 refusal = await self._apply(client, text)
                 if refusal is not None:
@@ -212,7 +218,8 @@ class RacerServer:
                     self._driver = client
                     self._drive.drive(left, right)
                 case ManualDrive(left, right):
-                    if self._pilot.running:
+                    # A run that only watches leaves the stick to the person.
+                    if self._pilot.running and self._run_mode != "watch":
                         return "a run is driving; stop it first"
                     self._driver = client
                     self._drive.drive_manual(left, right)
@@ -239,7 +246,7 @@ class RacerServer:
                 case StopRun():
                     if self._pilot.running:
                         await self._stop_run("stopped on request")
-                case RunStatus() | MapPose():
+                case RunStatus() | MapPose() | PilotView() | WheelCalibration():
                     # Only the pilot of the run that is going reports on it.
                     if (
                         self._pilot.running
@@ -249,6 +256,8 @@ class RacerServer:
                         if isinstance(message, RunStatus):
                             self._publish(message)
                         else:
+                            if isinstance(message, WheelCalibration):
+                                self._wheels = message
                             clients = [client.connection for client in self._clients]
                             broadcast(clients, encode_racer(message))
                 case Imu() | Pose() | Marker():
@@ -266,6 +275,7 @@ class RacerServer:
             raise PilotError("release the e-stop first")
         run = f"{time.strftime('%H%M%S')}-{preset}"
         await self._pilot.start(f"ws://127.0.0.1:{self.port}{WS_PATH}", run, preset, laps, record)
+        self._run_mode = next((p.mode for p in self._pilot.presets() if p.name == preset), None)
         self._run_owner = client
         self._run_stopped_because = None
         self._publish(

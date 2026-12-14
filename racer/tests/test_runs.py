@@ -7,10 +7,12 @@ from jbot_racing_wire import (
     Estop,
     ManualDrive,
     MapPose,
+    PilotView,
     RunPreset,
     RunStatus,
     StartRun,
     StopRun,
+    WheelCalibration,
     decode_racer,
 )
 from tests.test_server import eventually, racer, receive, send
@@ -38,7 +40,7 @@ async def presets_after_hello(connection: ClientConnection) -> list[RunPreset]:
 async def test_a_client_gets_the_well_formed_presets_after_hello(tmp_path) -> None:
     async with racer(tmp_path) as r, connect(r.url) as phone:
         presets = await presets_after_hello(phone)
-    assert [p.name for p in presets] == ["laps", "forever", "crash"]
+    assert [p.name for p in presets] == ["laps", "forever", "crash", "look", "wheels"]
     assert presets[2].mode == "course"
 
 
@@ -132,3 +134,22 @@ async def test_map_poses_of_the_run_reach_every_client(tmp_path) -> None:
     # The fake pilot also sends a pose of another run between these; it never gets through.
     assert (first.s, second.s) == (1.0, 2.0)
     assert first.run == second.run != "another-run"
+
+
+async def test_a_watching_run_shows_the_pilot_view_and_leaves_the_stick(tmp_path) -> None:
+    async with racer(tmp_path) as r, connect(r.url) as phone:
+        await send(phone, StartRun(preset="look", laps=1, record=False))
+        view = await receive(phone, PilotView)
+        await send(phone, ManualDrive(0.5, 0.5))
+        await eventually(lambda: r.motors.left != 0)
+        await send(phone, StopRun())
+    assert view.curvature == 0.4
+
+
+async def test_a_calibration_reaches_clients_and_late_ones_too(tmp_path) -> None:
+    async with racer(tmp_path) as r, connect(r.url) as phone:
+        await send(phone, StartRun(preset="wheels", laps=1, record=False))
+        measured = await receive(phone, WheelCalibration)
+        assert (await statuses_until_final(phone))[-1].phase == "finished"
+        async with connect(r.url) as late:
+            assert await receive(late, WheelCalibration) == measured
