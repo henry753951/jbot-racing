@@ -39,6 +39,12 @@ class Gains:
     """How fast either wheel's command may grow, command per second, so a wheel that speeds
     up does not spin on the poster; it may shrink at once. Unmeasured on the robot; `inf`
     lifts the limit."""
+    boost: float = 0.0
+    """Law 0: forward command added on a straight, fading out linearly by |curvature| =
+    `straight`. Unmeasured on the robot. The racer's `max_duty` must leave room for
+    `base + boost + DEADBAND`, or it scales both wheels down."""
+    straight: float = 0.4
+    """Law 0: |curvature| from which `boost` is gone, 1 / marker side; positive."""
     law: int = 0
     """0: base minus slow; 1: kinematic. See `steer`."""
 
@@ -62,11 +68,15 @@ def compensate(command: float) -> float:
 
 
 def base_minus_law(gains: Gains, curvature: float) -> Command:
-    """Law 0, the one that works: forward `base - slow * |k|`, never negative, and the wheels
-    `steer * k` apart. The inner wheel stops rather than turns backwards, so the tightest
-    turn pivots on it: past zero, `compensate` would flip it from +DEADBAND to -DEADBAND."""
-    speed = max(0.0, gains.base - gains.slow * abs(curvature))
-    difference = gains.steer * curvature
+    """Law 0, the one that works: forward `base - slow * |k|`, never negative, plus `boost`
+    on a straight, and the wheels `steer * k` apart. The boost widens that difference in
+    proportion, so the robot drives the same curve faster, not a straighter one. The inner
+    wheel stops rather than turns backwards, so the tightest turn pivots on it: past zero,
+    `compensate` would flip it from +DEADBAND to -DEADBAND."""
+    cornering = max(0.0, gains.base - gains.slow * abs(curvature))
+    straightness = max(0.0, 1.0 - abs(curvature) / gains.straight)
+    speed = cornering + gains.boost * straightness
+    difference = gains.steer * curvature * (speed / cornering if cornering > 0 else 1.0)
     return Command(
         compensate(max(0.0, speed + difference)),
         compensate(max(0.0, speed - difference)),

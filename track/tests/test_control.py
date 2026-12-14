@@ -54,6 +54,27 @@ def test_base_minus_law_stops_the_inner_wheel_rather_than_reversing_it(
     assert outer > 0.0
 
 
+def test_boost_speeds_up_the_straight_only() -> None:
+    plain = Gains(base=0.13, slow=0.045)
+    boosted = Gains(base=0.13, slow=0.045, boost=0.2, straight=0.4)
+    assert base_minus_law(boosted, 0.0).speed == pytest.approx(0.33)
+    assert base_minus_law(plain, 0.2).speed < base_minus_law(boosted, 0.2).speed
+    for curvature in (0.4, -0.4, 1.0, 2.0):
+        assert base_minus_law(boosted, curvature) == base_minus_law(plain, curvature)
+
+
+@pytest.mark.parametrize("curvature", [0.1, -0.2, 0.3])
+def test_boost_drives_the_same_curve(curvature: float) -> None:
+    def turn_ratio(command: Command) -> float:
+        left, right = command.left - DEADBAND, command.right - DEADBAND
+        return (left - right) / (left + right)
+
+    plain = base_minus_law(Gains(), curvature)
+    boosted = base_minus_law(Gains(boost=0.2), curvature)
+    assert boosted.speed > plain.speed
+    assert turn_ratio(boosted) == pytest.approx(turn_ratio(plain))
+
+
 def test_wheels_ramp_up_from_rest() -> None:
     command = command_for(Gains(rise=1.5), 0.0, None, 0.02)
     assert command.left == command.right == pytest.approx(compensate(0.03))
