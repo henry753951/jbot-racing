@@ -21,7 +21,10 @@ step (see "Known limits").
 | `src/jbot_track/pilot.py`      | `Pilot` (frame pump, the loop, loss detection, undo, snapshots), `Run`, `Step`, `Summary`, `PilotError`, the `Racer` protocol |
 | `src/jbot_track/course.py`     | The learned course: `Course`, `Segment`, `SegmentSplitter`, `CourseLearner`, `CourseTracker`, the `CoursePosition` protocol, `UNMAPPED`, `load_course`, `save_course`, `CourseError` |
 | `src/jbot_track/tune.py`       | `tune` (coordinate search), `cost`, `neighbours`, `Trial`, `TUNABLE`      |
-| `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`                        |
+| `src/jbot_track/trackmap.py`   | The poster as a map (`maps/poster.jpg`, `maps/poster.json`): `load_poster`, `TrackMap` (track pose to map pose, centreline curvature, distance-to-colour fields), `PIXELS_PER_SIDE` |
+| `src/jbot_track/localize.py`   | `Localizer` (particle filter: where on the poster, as s along the track, offset, heading), `Estimate`, `wheel_motion` |
+| `src/jbot_track/replay.py`     | `replay` (localize a recorded run), `write_video` (camera, vote, map and curvature strip as an mp4) |
+| `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`, `replay`              |
 | `tests/frames/`                | Corrected camera frames from lab runs: `on_road`, `start_line`, `hairpin`, `island_near`, `island_deep` |
 
 Units everywhere: ground in marker sides (the side of the poster's ArUco
@@ -44,6 +47,8 @@ racer's duty, [-1, 1].
 | Wheel duty from a curvature                    | `command_for(gains, curvature, previous, elapsed)`; `compensate(c)` for the deadband |
 | Drive the loop for a while                     | `async with Pilot(racer, snaps) as pilot: run = await pilot.run(gains, seconds)` |
 | Gains that depend on where the robot is on the lap | `pilot.run(..., course=CourseTracker(load_course(path)))`; learn one with `course=CourseLearner()`, then `learner.course()` |
+| Where the robot is on the poster               | `Localizer(load_poster()).step(bgr, *wheel_motion(drives, last_t, t), start_line)` |
+| Look at a recorded run                         | `jbot-track replay RUN_DIR` writes `RUN_DIR.mp4`                 |
 | Score a run                                    | `run.summary()`, `tune.cost(summary)`                            |
 | A racer in tests                               | `ScriptedRacer` in `tests/test_pilot.py`: serves given JPEGs as frames, keeps what was sent |
 | A real frame in tests                          | the `frame` fixture in `tests/conftest.py`: `frame("hairpin")`   |
@@ -89,6 +94,13 @@ measured run in `docs/race-handoff.md` with its mode.
    a turn (also used in the brake zone before it). Then `follow --laps 3
    --course course.json`; the step log's `segment` shows where the tracker
    placed the robot (null when lost: the run's gains until the next crossing).
+
+5. `just track replay /abs/path/RUN_DIR` (no robot needed; `just` runs in `track/`): a run recorded with
+   `--record` (copy `racer/var/runs/NAME` off the robot) becomes
+   `RUN_DIR.mp4`: camera, the voted arcs, where the localizer put the robot on
+   the poster (red: good match, orange: fair, purple: poor), and a strip of
+   the map's curvature along the track (grey) against the voted curvature at
+   each place (red). Three laps take about 20 s on a laptop.
 
 `just racer-dev` gives a simulated racer whose picture is not the poster: the
 CLI runs end to end against it, every frame is a loss.

@@ -9,7 +9,7 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Any, Final
 
-from jbot_racing_wire import Record
+from jbot_racing_wire import LOG_NAME, Record
 from jbot_station.cli import DEFAULT_RACER, racer_url
 from jbot_station.client import RacerClient, RacerConnectionError, RacerError
 from jbot_track.control import Gains
@@ -23,6 +23,7 @@ from jbot_track.course import (
     save_course,
 )
 from jbot_track.pilot import Pilot, PilotError
+from jbot_track.replay import write_video
 from jbot_track.tune import TUNABLE, Trial, tune
 
 # Video turns on as the pilot starts; the first frames may have waited in a buffer.
@@ -32,6 +33,8 @@ _WARM_UP_S: Final = 0.8
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.command == "replay":
+        return _replay(args)
     try:
         url = racer_url(args.racer)
     except ValueError as error:
@@ -103,6 +106,19 @@ async def _piloting(url: str, record: str | None, snaps: Path | None) -> AsyncGe
         finally:
             if record is not None:
                 await racer.send(Record(on=False, label=record))
+
+
+def _replay(args: argparse.Namespace) -> int:
+    run: Path = args.run
+    if not (run / LOG_NAME).exists():
+        print(f"jbot-track: {run} has no {LOG_NAME}", file=sys.stderr)
+        return 1
+    out: Path = args.out if args.out is not None else run.with_suffix(".mp4")
+    steps = write_video(run, out, every=args.every)
+    fits = [step.estimate.fit for step in steps]
+    good = sum(fit > 1.6 for fit in fits) / max(len(fits), 1)
+    print(f"{out}: {len(steps)} frames, {good:.0%} matched the map well")
+    return 0
 
 
 def _trial_json(trial: Trial) -> dict[str, Any]:
@@ -177,6 +193,15 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="FILE",
         help="drive with a learned course: each segment's boost, brake and base",
+    )
+
+    replaying = commands.add_parser(
+        "replay", help="render a recorded run as a video: camera, vote and place on the map"
+    )
+    replaying.add_argument("run", type=Path, help="the run's directory, with log.jsonl")
+    replaying.add_argument("--out", type=Path, help="video file (default: RUN.mp4)")
+    replaying.add_argument(
+        "--every", type=int, default=2, help="keep every Nth frame (default: %(default)s)"
     )
 
     search = commands.add_parser(
