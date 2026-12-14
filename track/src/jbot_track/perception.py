@@ -58,7 +58,10 @@ def dash_mask(bgr: MatLike) -> MatLike:
         area = int(stats[label, cv2.CC_STAT_AREA])
         if not 12 <= area <= 6000:
             continue
-        points = np.column_stack(np.nonzero(labels == label)[::-1]).astype(np.float32)
+        left, top, box_width, box_height = (int(v) for v in stats[label, :4])
+        box = labels[top : top + box_height, left : left + box_width] == label
+        rows, columns = np.nonzero(box)
+        points = np.column_stack((columns + left, rows + top)).astype(np.float32)
         (_, centre_y), (width, height), _ = cv2.minAreaRect(points)
         if min(width, height) < 1:
             continue
