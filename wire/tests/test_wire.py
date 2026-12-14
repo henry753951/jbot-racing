@@ -11,6 +11,7 @@ from jbot_racing_wire import (
     Imu,
     ImuRecord,
     ManualDrive,
+    MapPose,
     Marker,
     Pose,
     RunMeta,
@@ -174,3 +175,9 @@ def test_run_preset_round_trips() -> None:
 def test_manual_rise_has_one_field() -> None:
     assert encode_client(SetManualRise(1.5)) == '{"type":"set_manual_rise","per_s":1.5}'
     assert decode_client(encode_client(SetManualRise(3.0))) == SetManualRise(3.0)
+
+
+def test_map_pose_goes_both_ways() -> None:
+    pose = MapPose(run="r", x=750.0, y=694.3, heading=0.1, s=3.2, fit=1.8)
+    assert decode_client(encode_client(pose)) == pose
+    assert decode_racer(encode_racer(pose)) == pose

@@ -204,6 +204,23 @@ class RunStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class MapPose:
+    """Where the pilot of the run that is going places the robot on the poster map, several
+    times a second; passed on by the racer like RunStatus. `x`, `y` are map pixels (x right,
+    y down, 100 to a marker side) of `track`'s poster picture, `heading` the forward direction
+    in radians in that frame (positive turns right). `s` is marker sides driven along the
+    centreline since the start line. `fit` is how well the camera matches the map there:
+    above 1.6 good, below 1.2 poor."""
+
+    run: str
+    x: float
+    y: float
+    heading: float
+    s: float
+    fit: float
+
+
+@dataclass(frozen=True, slots=True)
 class Error:
     """A request the racer refused."""
 
@@ -222,9 +239,10 @@ type ClientMessage = (
     | StartRun
     | StopRun
     | RunStatus
+    | MapPose
     | PhoneSample
 )
-type RacerMessage = Hello | State | RunPreset | RunStatus | Error
+type RacerMessage = Hello | State | RunPreset | RunStatus | MapPose | Error
 
 _CLIENT: Final[dict[str, type]] = {
     "drive": Drive,
@@ -237,6 +255,7 @@ _CLIENT: Final[dict[str, type]] = {
     "start_run": StartRun,
     "stop_run": StopRun,
     "run_status": RunStatus,
+    "map_pose": MapPose,
     "imu": Imu,
     "pose": Pose,
     "marker": Marker,
@@ -246,6 +265,7 @@ _RACER: Final[dict[str, type]] = {
     "state": State,
     "run_preset": RunPreset,
     "run_status": RunStatus,
+    "map_pose": MapPose,
     "error": Error,
 }
 
