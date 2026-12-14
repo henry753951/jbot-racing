@@ -30,6 +30,8 @@ from jbot_racing_wire import (
     ManualDrive,
     Marker,
     MarkerRecord,
+    Overhead,
+    OverheadRecord,
     Pose,
     PoseRecord,
     RacerMessage,
@@ -39,8 +41,11 @@ from jbot_racing_wire import (
     State,
     Video,
     decode_frame,
+    decode_overhead,
     decode_racer,
     encode_client,
+    encode_overhead,
+    is_overhead,
     read_run,
 )
 
@@ -347,6 +352,71 @@ async def test_phone_samples_while_idle_leave_nothing_and_get_no_error(tmp_path:
 
     assert first_error.message == "unknown type None"
     assert not (tmp_path / "runs").exists()
+
+
+async def receive_overhead(connection: ClientConnection) -> Frame:
+    async with asyncio.timeout(2):
+        while True:
+            data = await connection.recv()
+            if isinstance(data, bytes) and is_overhead(data):
+                return decode_overhead(data)
+
+
+def from_phone(seq: int, phone_t: float, jpeg: bytes) -> bytes:
+    return encode_overhead(Frame(seq, phone_t, jpeg))
+
+
+async def test_overhead_pictures_go_on_with_the_racer_count_and_clock_to_who_asked(
+    tmp_path: Path,
+) -> None:
+    async with (
+        racer(tmp_path) as robot,
+        robot.client() as phone,
+        robot.client() as watcher,
+        robot.client() as camera_only,
+    ):
+        await send(watcher, Overhead(on=True))
+        await send(camera_only, Video(on=True))
+        await handled(watcher)
+        await handled(camera_only)
+
+        before = time.time()
+        await phone.send(from_phone(41, 50.0, b"\xff\xd8above"))
+        picture = await receive_overhead(watcher)
+        assert (picture.seq, picture.jpeg) == (0, b"\xff\xd8above")
+        assert before <= picture.t <= time.time()
+
+        received = await until_states(camera_only, 2)
+        assert not any(isinstance(data, bytes) for data in received)
+
+
+async def test_a_recorded_run_holds_the_overhead_pictures_with_both_clocks(
+    tmp_path: Path,
+) -> None:
+    async with racer(tmp_path) as robot, robot.client() as phone, robot.client() as client:
+        await send(client, Record(on=True, label="above"))
+        name = (await state_where(client, lambda state: state.recording is not None)).recording
+        assert name is not None
+        await phone.send(from_phone(7, 50.0, b"\xff\xd8one"))
+        await phone.send(from_phone(8, 50.1, b"\xff\xd8two"))
+        await handled(phone)
+        await send(client, Record(on=False, label=""))
+        await state_where(client, lambda state: state.recording is None)
+
+    first, second = list(read_run(tmp_path / name))[2:]
+    assert isinstance(first, OverheadRecord)
+    assert isinstance(second, OverheadRecord)
+    assert (first.seq, first.phone_t, second.seq, second.phone_t) == (0, 50.0, 1, 50.1)
+    assert first.t <= second.t
+    assert (tmp_path / name / second.file).read_bytes() == b"\xff\xd8two"
+
+
+async def test_a_cut_off_overhead_picture_is_refused(tmp_path: Path) -> None:
+    async with racer(tmp_path) as robot, robot.client() as phone:
+        await phone.send(b"OVHD\x01")
+        error = await receive(phone, Error)
+
+    assert error.message == "frame shorter than its header"
 
 
 async def http_get(port: int, path: str) -> tuple[str, dict[str, str], bytes]:

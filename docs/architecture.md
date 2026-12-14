@@ -85,7 +85,7 @@ belongs in the racer (rule 6 in `AGENTS.md`).
 
 One WebSocket at `ws://ROBOT:8770/ws`; the same port serves the dashboard at
 `/`. Text messages are JSON objects with a `type`; binary messages are camera
-frames. `wire/` is the definition; this is the overview.
+frames, or overhead pictures, which start with the bytes `OVHD`. `wire/` is the definition; this is the overview.
 
 | Direction        | Message        | Meaning                                                          |
 | ---------------- | -------------- | ---------------------------------------------------------------- |
@@ -95,13 +95,16 @@ frames. `wire/` is the definition; this is the overview.
 | client to racer  | `set_max_duty` | Change the duty limit                                            |
 | client to racer  | `record`       | Start or stop a run, with a label                                |
 | client to racer  | `video`        | Start or stop receiving camera frames on this connection         |
+| client to racer  | `overhead`     | Start or stop receiving overhead pictures on this connection     |
 | phone to racer   | `imu`          | 50 Hz IMU sample: rotation rate, acceleration, gravity           |
 | phone to racer   | `pose`         | 30 Hz phone pose in its ARKit world frame, with tracking state   |
 | phone to racer   | `marker`       | A printed code the phone sees: payload and corners, same frame   |
+| phone to racer   | binary `OVHD`  | A picture from a phone above the track: its count, its clock, JPEG |
 | racer to client  | `hello`        | Once on connect: robot name, camera format, command timeout      |
 | racer to client  | `state`        | 10 Hz: applied duty, e-stop, max duty, recording, camera fps     |
 | racer to client  | `error`        | A request the racer refused, and why                             |
 | racer to client  | binary         | Frame: sequence number, capture time, JPEG                       |
+| racer to client  | binary `OVHD`  | Overhead picture: the racer's count, arrival time, JPEG           |
 
 Commands are raw wheel duty, not a twist: the wheels are uncalibrated until
 system identification has run, and the raw command is what a training run
@@ -126,9 +129,10 @@ loop.
 
 ## Runs
 
-A run is a directory: `log.jsonl` plus `frames/NNNNNN.jpg`. The log's first
-record is the run's metadata; after it come one record per frame, one per
-change of applied duty and one per phone sample, each with the robot's clock. The duty in the log is
+A run is a directory: `log.jsonl` plus `frames/NNNNNN.jpg` and
+`overhead/NNNNNN.jpg`. The log's first record is the run's metadata; after it
+come one record per frame, one per overhead picture (with the phone's clock
+too), one per change of applied duty and one per phone sample, each with the robot's clock. The duty in the log is
 what the motors got after the safety rules, not what a client asked for.
 `wire/` defines the records and reads a run back.
 

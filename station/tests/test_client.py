@@ -4,7 +4,7 @@ from contextlib import aclosing
 import pytest
 from fake_racer import FakeRacer
 
-from jbot_racing_wire import SetMaxDuty, Video
+from jbot_racing_wire import Overhead, SetMaxDuty, Video
 from jbot_station.client import RacerClient, RacerConnectionError, RacerError
 
 
@@ -43,6 +43,17 @@ async def test_frames_turn_video_on_while_consumed(racer: FakeRacer) -> None:
         sent = len(racer.sent_frames)
         await skip_states(client, 2)
         assert len(racer.sent_frames) == sent
+
+
+async def test_overhead_pictures_come_apart_from_camera_frames(racer: FakeRacer) -> None:
+    async with RacerClient(racer.url) as client:
+        async with aclosing(client.overhead()) as pictures, aclosing(client.frames()) as frames:
+            picture = await anext(pictures)
+            frame = await anext(frames)
+        assert picture.jpeg in racer.sent_overhead
+        assert frame.jpeg in racer.sent_frames
+        await skip_states(client, 2)
+        assert Overhead(on=False) in racer.received
 
 
 async def test_refusal_is_raised_to_the_caller(racer: FakeRacer) -> None:

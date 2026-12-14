@@ -12,7 +12,7 @@ first.
 | ------------- | ---------------------------------------------------------------------- |
 | `codec.py`    | JSON encoding of dataclass records by `type` name, with strict decoding |
 | `messages.py` | Client and racer messages, `DEFAULT_PORT`, `WS_PATH`                   |
-| `frame.py`    | `Frame` and its binary WebSocket encoding                              |
+| `frame.py`    | `Frame` and its binary WebSocket encoding; overhead pictures (`OVHD`)  |
 | `runlog.py`   | Run log records, `frame_file`, `read_run`                              |
 
 Import from the package root (`from jbot_racing_wire import Drive`).
@@ -24,9 +24,10 @@ Import from the package root (`from jbot_racing_wire import Drive`).
 | Send or parse a client message         | `encode_client`, `decode_client`                 |
 | Send or parse a racer message          | `encode_racer`, `decode_racer`                   |
 | Put a camera frame on the socket       | `encode_frame`, `decode_frame`                   |
+| An overhead picture on the socket      | `encode_overhead`, `decode_overhead`, `is_overhead` |
 | Write a run log line                   | `encode_record`                                  |
 | Read a run from disk                   | `read_run(run_dir)`                              |
-| Where a recorded frame lives           | `frame_file(seq)`                                |
+| Where a recorded frame lives           | `frame_file(seq)`; `overhead_file(seq)`          |
 | Tell bad input from a bug              | `WireError`: raised only for malformed input     |
 
 ## Adding a message

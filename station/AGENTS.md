@@ -29,6 +29,7 @@ drive a lap may live here.
 | Send a command                              | `await racer.send(Drive(...))`, any `jbot_racing_wire` client message |
 | Know whether the racer refused it           | send, then wait for a State that shows its effect: an `Error` is raised as `RacerError` from that wait (see the `RacerClient` doc comment) |
 | Camera frames                               | `async with aclosing(racer.frames()) as frames:`; video is on only while it runs |
+| Overhead pictures (a phone above the track) | `racer.overhead()`, used like `frames()`; `jbot-station snap --overhead` |
 | The racer is unreachable or went away       | `RacerConnectionError`, message names the URL                       |
 | A `--racer` value to a URL                  | `racer_url("HOST[:PORT]")`                                          |
 | Frame counts of runs on disk                | `describe_runs(dir)`; reading a run is `jbot_racing_wire.read_run`  |

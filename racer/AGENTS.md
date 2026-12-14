@@ -42,6 +42,7 @@ is not on the robot. `sim` imports nothing from the racer but `hardware`.
 | Let a person soften the stick's wheel ramp  | `SetManualRise(per_s)` / `DriveController.set_manual_rise`; `RISE_RANGE` in `drive/manual.py` |
 | Record a run                                | `Recorder.start(label, duty)`, `add_frame`, `add_drive`, `stop()` |
 | Record a phone sample (`Imu`, `Pose`, `Marker`) | `Recorder.add_phone(phone_record(sample, time.time()))`; the server does this for every connection while recording and drops samples while idle, without an Error. Samples never reach the drive |
+| Overhead pictures from a phone above the track | The server takes binary `OVHD` messages from any connection, restamps them with its own count and clock, records them with `Recorder.add_overhead` while recording and passes them on, newest only, to connections that sent `Overhead(on=True)` |
 | Undistort or colour-correct a camera picture | `CameraCorrection.apply(bgr)`; `camera_matrix` is the corrected picture's pinhole matrix |
 | Serve a file of the dashboard               | `StaticFiles.get(path)` in `static.py`                    |
 | Motors in code and tests                    | `Motors`, `SimulatedMotors`, `MotorHat` in `hardware/`    |

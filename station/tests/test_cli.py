@@ -66,6 +66,14 @@ def test_snap_saves_the_second_frame(
     assert saved.read_bytes() == racer.sent_frames[1]
 
 
+def test_snap_overhead_saves_the_phone_view(
+    racer: FakeRacer, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "above.jpg"
+    assert main(["--racer", racer.url, "snap", "--overhead", "--out", str(out)]) == 0
+    assert out.read_bytes() == racer.sent_overhead[0]
+
+
 def test_drive_sends_at_the_cadence_and_ends_stopped(
     racer: FakeRacer, capsys: pytest.CaptureFixture[str]
 ) -> None:

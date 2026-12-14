@@ -108,9 +108,19 @@ async def _status(racer: RacerClient, args: argparse.Namespace) -> None:
 
 async def _snap(racer: RacerClient, args: argparse.Namespace) -> None:
     out: Path = args.out or Path("snaps") / f"{datetime.now():%Y%m%d-%H%M%S}.jpg"
-    frame = await _fresh_frame(racer)
+    frame = await (_fresh_overhead(racer) if args.overhead else _fresh_frame(racer))
     await asyncio.to_thread(_save, out, frame.jpeg)
     print(out)
+
+
+async def _fresh_overhead(racer: RacerClient) -> Frame:
+    try:
+        async with asyncio.timeout(SNAP_TIMEOUT_S), aclosing(racer.overhead()) as pictures:
+            return await anext(pictures)
+    except TimeoutError:
+        raise CommandError(
+            f"no overhead picture within {SNAP_TIMEOUT_S:g} s: is a phone sending them?"
+        ) from None
 
 
 def _save(path: Path, data: bytes) -> None:
@@ -282,6 +292,9 @@ def _parser() -> argparse.ArgumentParser:
 
     snap = commands.add_parser("snap", help="save one fresh camera frame as JPEG")
     snap.add_argument("--out", type=Path, help="default: snaps/YYYYMMDD-HHMMSS.jpg")
+    snap.add_argument(
+        "--overhead", action="store_true", help="the phone's view from above, not the robot's"
+    )
     snap.set_defaults(action=_snap)
 
     drive = commands.add_parser("drive", help="drive both wheels for a while, then stop")

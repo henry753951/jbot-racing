@@ -8,6 +8,7 @@ from jbot_racing_wire.messages import Imu, Marker, PhoneSample, Pose
 
 LOG_NAME: Final = "log.jsonl"
 FRAMES_DIR: Final = "frames"
+OVERHEAD_DIR: Final = "overhead"
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +29,18 @@ class FrameRecord:
 
     seq: int
     t: float
+    file: str
+
+
+@dataclass(frozen=True, slots=True)
+class OverheadRecord:
+    """A recorded overhead picture. `t` is the robot's clock when it arrived, `phone_t` the
+    phone's when it was taken; `seq` is the racer's count; `file` is relative to the run
+    directory."""
+
+    t: float
+    phone_t: float
+    seq: int
     file: str
 
 
@@ -96,11 +109,12 @@ class MarkerRecord:
 
 
 type PhoneRecord = ImuRecord | PoseRecord | MarkerRecord
-type RunRecord = RunMeta | FrameRecord | DriveRecord | PhoneRecord
+type RunRecord = RunMeta | FrameRecord | OverheadRecord | DriveRecord | PhoneRecord
 
 _RECORDS: Final[dict[str, type]] = {
     "meta": RunMeta,
     "frame": FrameRecord,
+    "overhead": OverheadRecord,
     "drive": DriveRecord,
     "imu": ImuRecord,
     "pose": PoseRecord,
@@ -117,6 +131,10 @@ def phone_record(sample: PhoneSample, received_t: float) -> PhoneRecord:
 
 def frame_file(seq: int) -> str:
     return f"{FRAMES_DIR}/{seq:06d}.jpg"
+
+
+def overhead_file(seq: int) -> str:
+    return f"{OVERHEAD_DIR}/{seq:06d}.jpg"
 
 
 def encode_record(record: RunRecord) -> str:

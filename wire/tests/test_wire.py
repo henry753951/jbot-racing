@@ -13,6 +13,8 @@ from jbot_racing_wire import (
     ManualDrive,
     MapPose,
     Marker,
+    Overhead,
+    OverheadRecord,
     PilotView,
     Pose,
     RunMeta,
@@ -26,12 +28,16 @@ from jbot_racing_wire import (
     WireError,
     decode_client,
     decode_frame,
+    decode_overhead,
     decode_racer,
     encode_client,
     encode_frame,
+    encode_overhead,
     encode_racer,
     encode_record,
     frame_file,
+    is_overhead,
+    overhead_file,
     phone_record,
     read_run,
 )
@@ -102,11 +108,13 @@ def test_run_reads_back_in_order(tmp_path: Path) -> None:
         RunMeta("20261215-101500-lap", "lap", 100.0, 640, 360, 30),
         DriveRecord(100.0, 0.0, 0.0),
         FrameRecord(1, 100.03, frame_file(1)),
+        OverheadRecord(100.04, 99.98, 0, overhead_file(0)),
         DriveRecord(100.05, 0.2, 0.2),
     ]
     _write_log(tmp_path, "".join(encode_record(record) + "\n" for record in records))
     assert list(read_run(tmp_path)) == records
     assert frame_file(1) == "frames/000001.jpg"
+    assert overhead_file(0) == "overhead/000000.jpg"
 
 
 def test_run_cut_off_mid_line_reads_up_to_the_cut(tmp_path: Path) -> None:
@@ -210,3 +218,20 @@ def test_pilot_view_and_wheel_calibration_go_both_ways() -> None:
     for message in (view, wheels):
         assert decode_client(encode_client(message)) == message
         assert decode_racer(encode_racer(message)) == message
+
+
+def test_overhead_pictures_are_asked_for_like_video() -> None:
+    assert decode_client(encode_client(Overhead(on=True))) == Overhead(on=True)
+
+
+def test_an_overhead_picture_round_trips_and_is_told_from_a_camera_frame() -> None:
+    picture = Frame(seq=7, t=1797248000.25, jpeg=b"\xff\xd8overhead")
+    data = encode_overhead(picture)
+    assert is_overhead(data)
+    assert not is_overhead(encode_frame(picture))
+    assert decode_overhead(data) == picture
+
+
+def test_a_camera_frame_is_not_decoded_as_an_overhead_picture() -> None:
+    with pytest.raises(WireError):
+        decode_overhead(encode_frame(Frame(seq=1, t=1.0, jpeg=b"\xff\xd8")))

@@ -16,12 +16,14 @@ from jbot_racing_wire import (
     Estop,
     Frame,
     Hello,
+    Overhead,
     Record,
     SetMaxDuty,
     State,
     Video,
     decode_client,
     encode_frame,
+    encode_overhead,
     encode_racer,
 )
 
@@ -32,15 +34,16 @@ RUN_PREFIX = "20261215-101500-"
 class _Client:
     ws: ServerConnection
     video: bool = False
+    overhead: bool = False
 
 
 class FakeRacer:
     """A racer on a loopback port, in its own thread so sync CLI tests can call `main`.
 
     It speaks the wire protocol the way the real one is specified to: Hello on connect, State
-    at 10 Hz, 30 fps frames after Video(on=True), Error for a refused request, Drive clamped to
-    max_duty, ignored while e-stopped, and zeroed after the command timeout or when the
-    driving connection closes.
+    at 10 Hz, 30 fps frames after Video(on=True), 10 Hz overhead pictures after
+    Overhead(on=True), Error for a refused request, Drive clamped to max_duty, ignored while
+    e-stopped, and zeroed after the command timeout or when the driving connection closes.
     """
 
     hello = Hello(
@@ -52,6 +55,7 @@ class FakeRacer:
         self.received: list[ClientMessage] = []
         self.drives: list[tuple[float, Drive]] = []
         self.sent_frames: list[bytes] = []
+        self.sent_overhead: list[bytes] = []
         self.left = 0.0
         self.right = 0.0
         self.estopped = False
@@ -128,6 +132,8 @@ class FakeRacer:
                 self.recording = None
             case Video(on):
                 client.video = on
+            case Overhead(on):
+                client.overhead = on
         return None
 
     async def _stream(self, client: _Client) -> None:
@@ -141,6 +147,11 @@ class FakeRacer:
                     await client.ws.send(encode_frame(Frame(self._seq, time.time(), jpeg)))
                 if tick % 3 == 0:
                     await client.ws.send(encode_racer(self._state()))
+                    if client.overhead:
+                        seq = len(self.sent_overhead)
+                        jpeg = b"\xff\xd8" + f"above {seq}".encode() + b"\xff\xd9"
+                        self.sent_overhead.append(jpeg)
+                        await client.ws.send(encode_overhead(Frame(seq, time.time(), jpeg)))
 
     def _state(self) -> State:
         if time.monotonic() - self._last_drive > self.hello.command_timeout_s:

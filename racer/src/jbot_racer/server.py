@@ -30,6 +30,7 @@ from jbot_racing_wire import (
     ManualDrive,
     MapPose,
     Marker,
+    Overhead,
     PilotView,
     Pose,
     Record,
@@ -41,9 +42,13 @@ from jbot_racing_wire import (
     StopRun,
     Video,
     WheelCalibration,
+    WireError,
     decode_client,
+    decode_overhead,
     encode_frame,
+    encode_overhead,
     encode_racer,
+    is_overhead,
     phone_record,
 )
 
@@ -55,30 +60,40 @@ _FINAL_PHASES: Final = frozenset(RUN_PHASES[-3:])
 
 
 class _Client:
-    """One connection. Holds at most the newest frame it has not been sent yet, so a slow
-    client drops frames instead of queueing them."""
+    """One connection. Holds at most the newest camera frame and the newest overhead picture
+    it has not been sent yet, so a slow client drops pictures instead of queueing them."""
 
     def __init__(self, connection: ServerConnection) -> None:
         self.connection = connection
         self.video = False
-        self._frame: Frame | None = None
-        self._frame_ready = asyncio.Event()
+        self.overhead = False
+        self._camera: bytes | None = None
+        self._overhead: bytes | None = None
+        self._ready = asyncio.Event()
 
-    def offer(self, frame: Frame) -> None:
+    def offer_camera(self, data: bytes) -> None:
         if self.video:
-            self._frame = frame
-            self._frame_ready.set()
+            self._camera = data
+            self._ready.set()
 
-    async def send_video(self) -> None:
+    def offer_overhead(self, data: bytes) -> None:
+        if self.overhead:
+            self._overhead = data
+            self._ready.set()
+
+    async def send_pictures(self) -> None:
         while True:
-            await self._frame_ready.wait()
-            self._frame_ready.clear()
-            frame, self._frame = self._frame, None
-            if frame is not None and self.video:
-                try:
-                    await self.connection.send(encode_frame(frame))
-                except ConnectionClosed:
-                    return
+            await self._ready.wait()
+            self._ready.clear()
+            camera, self._camera = self._camera, None
+            overhead, self._overhead = self._overhead, None
+            try:
+                if camera is not None and self.video:
+                    await self.connection.send(camera)
+                if overhead is not None and self.overhead:
+                    await self.connection.send(overhead)
+            except ConnectionClosed:
+                return
 
 
 class RacerServer:
@@ -117,6 +132,7 @@ class RacerServer:
         self._clients: set[_Client] = set()
         self._driver: _Client | None = None
         self._frame_times: deque[float] = deque()
+        self._overhead_seq = 0
         self._server: Server | None = None
         self._tasks: list[asyncio.Task[None]] = []
 
@@ -174,7 +190,7 @@ class RacerServer:
     async def _handle(self, connection: ServerConnection) -> None:
         client = _Client(connection)
         self._clients.add(client)
-        sending_video = asyncio.create_task(client.send_video())
+        sending_pictures = asyncio.create_task(client.send_pictures())
         try:
             await connection.send(
                 encode_racer(
@@ -193,16 +209,19 @@ class RacerServer:
                 await connection.send(encode_racer(self._run))
             if self._wheels is not None:
                 await connection.send(encode_racer(self._wheels))
-            async for text in connection:
-                refusal = await self._apply(client, text)
+            async for message in connection:
+                if isinstance(message, bytes) and is_overhead(message):
+                    refusal = self._take_overhead(message)
+                else:
+                    refusal = await self._apply(client, message)
                 if refusal is not None:
                     await connection.send(encode_racer(Error(refusal)))
         except ConnectionClosed:
             pass
         finally:
             self._clients.discard(client)
-            sending_video.cancel()
-            await asyncio.gather(sending_video, return_exceptions=True)
+            sending_pictures.cancel()
+            await asyncio.gather(sending_pictures, return_exceptions=True)
             if self._driver is client:
                 self._driver = None
                 self._drive.stop()
@@ -241,6 +260,8 @@ class RacerServer:
                         await self._recorder.stop()
                 case Video(on):
                     client.video = on
+                case Overhead(on):
+                    client.overhead = on
                 case StartRun(preset, laps, record):
                     await self._start_run(client, preset, laps, record)
                 case StopRun():
@@ -268,6 +289,22 @@ class RacerServer:
             return str(error)
         except OSError as error:
             return f"motors: {error}"
+        return None
+
+    def _take_overhead(self, data: bytes) -> str | None:
+        """Record an overhead picture from a phone and pass it on to the clients that asked
+        for them, stamped with the racer's count and the robot's clock; the reason it was
+        refused, or None."""
+        try:
+            sent = decode_overhead(data)
+        except WireError as error:
+            return str(error)
+        picture = Frame(self._overhead_seq, time.time(), sent.jpeg)
+        self._overhead_seq += 1
+        self._recorder.add_overhead(picture, sent.t)
+        encoded = encode_overhead(picture)
+        for client in self._clients:
+            client.offer_overhead(encoded)
         return None
 
     async def _start_run(self, client: _Client, preset: str, laps: int, record: bool) -> None:
@@ -327,8 +364,10 @@ class RacerServer:
             frame = await self._camera.read()
             self._frame_times.append(loop.time())
             self._recorder.add_frame(frame)
-            for client in self._clients:
-                client.offer(frame)
+            if any(client.video for client in self._clients):
+                encoded = encode_frame(frame)
+                for client in self._clients:
+                    client.offer_camera(encoded)
 
     def _camera_fps(self) -> float:
         cutoff = asyncio.get_running_loop().time() - _FPS_WINDOW_S

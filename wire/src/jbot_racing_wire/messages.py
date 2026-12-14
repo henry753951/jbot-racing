@@ -65,6 +65,15 @@ class Video:
 
 
 @dataclass(frozen=True, slots=True)
+class Overhead:
+    """Start or stop overhead pictures (`encode_overhead`) on this connection: what a phone
+    above the track sends the racer. Off until asked for; a phone that sends them needs no
+    message first."""
+
+    on: bool
+
+
+@dataclass(frozen=True, slots=True)
 class StartRun:
     """Start the onboard pilot with one of the racer's `RunPreset`s for `laps` laps, from just
     behind the start line; `record` records the run. Refused while a run is going."""
@@ -284,6 +293,7 @@ type ClientMessage = (
     | SetManualRise
     | Record
     | Video
+    | Overhead
     | StartRun
     | StopRun
     | RunStatus
@@ -304,6 +314,7 @@ _CLIENT: Final[dict[str, type]] = {
     "set_manual_rise": SetManualRise,
     "record": Record,
     "video": Video,
+    "overhead": Overhead,
     "start_run": StartRun,
     "stop_run": StopRun,
     "run_status": RunStatus,

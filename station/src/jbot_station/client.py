@@ -12,12 +12,20 @@ from jbot_racing_wire import (
     Error,
     Frame,
     Hello,
+    MapPose,
+    Overhead,
+    PilotView,
+    RunPreset,
+    RunStatus,
     State,
     Video,
+    WheelCalibration,
     WireError,
     decode_frame,
+    decode_overhead,
     decode_racer,
     encode_client,
+    is_overhead,
 )
 
 CONNECT_TIMEOUT_S: Final = 5.0
@@ -56,6 +64,7 @@ class RacerClient:
         self._hello: Hello | None = None
         self._state: State | None = None
         self._frames: deque[Frame] = deque(maxlen=_FRAME_BUFFER)
+        self._overhead: deque[Frame] = deque(maxlen=_FRAME_BUFFER)
         self._errors: deque[str] = deque()
         self._lost: str | None = None
         self._changed = asyncio.Event()
@@ -124,6 +133,19 @@ class RacerClient:
             if self._lost is None:
                 await self._transmit(Video(on=False))
 
+    async def overhead(self) -> AsyncGenerator[Frame]:
+        """Overhead pictures from a phone above the track, as `frames` gives camera frames:
+        on while the generator runs, same buffering. `seq` is the racer's count and `t` the
+        robot's clock when each arrived."""
+        self._overhead.clear()
+        await self.send(Overhead(on=True))
+        try:
+            while True:
+                yield await self._until(self._take_overhead)
+        finally:
+            if self._lost is None:
+                await self._transmit(Overhead(on=False))
+
     async def _receive_hello(self, ws: ClientConnection) -> Hello:
         try:
             async with asyncio.timeout(CONNECT_TIMEOUT_S):
@@ -143,7 +165,9 @@ class RacerClient:
     async def _read(self, ws: ClientConnection) -> None:
         try:
             async for data in ws:
-                if isinstance(data, bytes):
+                if isinstance(data, bytes) and is_overhead(data):
+                    self._overhead.append(decode_overhead(data))
+                elif isinstance(data, bytes):
                     self._frames.append(decode_frame(data))
                 else:
                     match decode_racer(data):
@@ -151,7 +175,15 @@ class RacerClient:
                             self._state = state
                         case Error(message):
                             self._errors.append(message)
-                        case Hello():
+                        case (
+                            Hello()
+                            | RunPreset()
+                            | RunStatus()
+                            | MapPose()
+                            | PilotView()
+                            | WheelCalibration()
+                        ):
+                            # A pilot reads its own run; this client keeps the state.
                             pass
                 self._wake()
             self._lost = f"the connection to the racer at {self.url} is closed"
@@ -189,6 +221,9 @@ class RacerClient:
 
     def _take_frame(self) -> Frame | None:
         return self._frames.popleft() if self._frames else None
+
+    def _take_overhead(self) -> Frame | None:
+        return self._overhead.popleft() if self._overhead else None
 
     def _wake(self) -> None:
         self._changed.set()

@@ -12,21 +12,31 @@ from typing import Final
 from jbot_racing_wire import (
     FRAMES_DIR,
     LOG_NAME,
+    OVERHEAD_DIR,
     DriveRecord,
     Frame,
     FrameRecord,
+    OverheadRecord,
     PhoneRecord,
     RunMeta,
     RunRecord,
     encode_record,
     frame_file,
+    overhead_file,
 )
 
 log = logging.getLogger(__name__)
 
 LABEL_PATTERN: Final = re.compile(r"[a-z0-9_-]{1,40}")
 
-type _Job = RunRecord | Frame | None
+
+@dataclass(frozen=True, slots=True)
+class _Overhead:
+    record: OverheadRecord
+    jpeg: bytes
+
+
+type _Job = RunRecord | Frame | _Overhead | None
 
 
 class RecordingError(Exception):
@@ -62,6 +72,7 @@ class _RunWriter:
     def _work(self) -> None:
         try:
             (self._run_dir / FRAMES_DIR).mkdir(parents=True)
+            (self._run_dir / OVERHEAD_DIR).mkdir()
         except OSError as error:
             self.created.set_exception(error)
             return
@@ -73,6 +84,9 @@ class _RunWriter:
                         file = frame_file(job.seq)
                         (self._run_dir / file).write_bytes(job.jpeg)
                         run_log.write(encode_record(FrameRecord(job.seq, job.t, file)) + "\n")
+                    elif isinstance(job, _Overhead):
+                        (self._run_dir / job.record.file).write_bytes(job.jpeg)
+                        run_log.write(encode_record(job.record) + "\n")
                     else:
                         run_log.write(encode_record(job) + "\n")
                     if self._jobs.empty():
@@ -137,6 +151,13 @@ class Recorder:
         if self._run is not None:
             self._run.writer.put(frame)
             self._run.frames += 1
+
+    def add_overhead(self, picture: Frame, phone_t: float) -> None:
+        """Record an overhead picture, if recording: `picture` carries the racer's `seq` and
+        the robot's arrival time, `phone_t` the phone's time it was taken."""
+        if self._run is not None:
+            record = OverheadRecord(picture.t, phone_t, picture.seq, overhead_file(picture.seq))
+            self._run.writer.put(_Overhead(record, picture.jpeg))
 
     def add_drive(self, left: float, right: float) -> None:
         """Record that the applied duty changed now, if recording."""
