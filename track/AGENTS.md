@@ -27,7 +27,7 @@ step (see "Known limits").
 | `src/jbot_track/wheels.py`     | `WheelModel` (deadbands, forward and turn per duty; `H13` is the old tyres), `calibrate` (test moves on the spot), `load_wheels`/`save_wheels` |
 | `src/jbot_track/adaptive.py`   | `AdaptiveSpeed`: a `CoursePosition` that slows the base at each loss and speeds it up while none comes |
 | `src/jbot_track/replay.py`     | `replay` (localize a recorded run), `write_video` (camera, vote, map and curvature strip as an mp4) |
-| `src/jbot_track/race.py`       | `race` (a run for the phone, by preset mode: `follow`/`course`/`adaptive` wait for the start line, count down, drive and report `RunStatus`; `watch` only looks; `calibrate` measures the wheels into `runs/wheels.json`, which every later run's deadband comes from. Meanwhile, at most every 0.15 s on a worker thread, `MapPose` and `PilotView`), `Preset`, `load_preset`, `PRESETS_SHIPPED`, `WHEELS_SAVED` |
+| `src/jbot_track/race.py`       | `race` (a run for the phone, by preset mode: `follow`/`course`/`adaptive` wait for the start line, count down, drive and report `RunStatus`; `watch` only looks; `calibrate` measures the wheels into `runs/wheels.json`, which every later run takes each wheel's deadband from. Meanwhile, at most every 0.15 s on a worker thread, `MapPose` and `PilotView`), `Preset`, `load_preset`, `PRESETS_SHIPPED`, `WHEELS_SAVED` |
 | `presets.json`                 | The presets the phone can start: name, mode, description, gains (the rest default), optional `course` (relative to this file) |
 | `src/jbot_track/cli.py`        | `jbot-track` CLI (`main(argv)`): `follow`, `tune`, `replay`, `race`      |
 | `tests/frames/`                | Corrected camera frames from lab runs: `on_road`, `start_line`, `hairpin`, `island_near`, `island_deep` |
@@ -55,7 +55,7 @@ racer's duty, [-1, 1].
 | Where the robot is on the poster               | `Localizer(load_poster()).step(bgr, *wheel_motion(drives, last_t, t), start_line)` |
 | Look at a recorded run                         | `jbot-track replay RUN_DIR` writes `RUN_DIR.mp4`                 |
 | A run the phone starts                         | add a preset to `presets.json`; the racer offers it after `Hello` and runs `jbot-track race --preset NAME` on the robot. `Pilot.run(..., progress=...)` hears every frame, `Pilot.look(gains)` votes without driving |
-| Measure this robot's wheels (new tyres, low battery) | the `calibrate-wheels` preset, or `wheels.calibrate(racer, progress)`; `Gains.deadband` carries the result into control |
+| Measure this robot's wheels (new tyres, low battery) | the `calibrate-wheels` preset, or `wheels.calibrate(racer, progress)`; `Gains.left_deadband` and `right_deadband` carry the result into control |
 | Show the ground the pilot sees, compactly       | `perception.ground_cells(bgr)`: one character per tenth of a marker side |
 | Score a run                                    | `run.summary()`, `tune.cost(summary)`                            |
 | A racer in tests                               | `ScriptedRacer` in `tests/test_pilot.py`: serves given JPEGs as frames, keeps what was sent |

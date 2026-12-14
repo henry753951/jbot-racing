@@ -9,7 +9,8 @@ from typing import Final
 
 DEADBAND: Final = 0.07
 """Duty below which a wheel of this JetBot does not turn on the poster, with the old tyres;
-a wheel calibration (`wheels`) measures the robot's own and sets `Gains.deadband`."""
+a wheel calibration (`wheels`) measures each wheel's own and sets `Gains.left_deadband` and
+`Gains.right_deadband`."""
 
 
 @dataclass(frozen=True)
@@ -50,8 +51,10 @@ class Gains:
     """Law 0: |curvature| from which `boost` is gone, 1 / marker side; positive."""
     law: int = 0
     """0: base minus slow; 1: kinematic. See `steer`."""
-    deadband: float = DEADBAND
-    """Duty at which a wheel starts to move the robot; every command is measured from it."""
+    left_deadband: float = DEADBAND
+    """Duty at which the left wheel starts to move the robot; its commands are measured from
+    it. Measured on the tape tyres, the wheels differ by up to 0.04, half a slow command."""
+    right_deadband: float = DEADBAND
 
 
 @dataclass(frozen=True)
@@ -83,8 +86,8 @@ def base_minus_law(gains: Gains, curvature: float) -> Command:
     speed = cornering + gains.boost * straightness
     difference = gains.steer * curvature * (speed / cornering if cornering > 0 else 1.0)
     return Command(
-        compensate(max(0.0, speed + difference), gains.deadband),
-        compensate(max(0.0, speed - difference), gains.deadband),
+        compensate(max(0.0, speed + difference), gains.left_deadband),
+        compensate(max(0.0, speed - difference), gains.right_deadband),
         speed,
     )
 
@@ -104,8 +107,8 @@ def kinematic_law(
     else:
         speed = min(target, previous_speed + gains.accel * elapsed)
     return Command(
-        compensate(speed * (1 + gains.half_b * curvature), gains.deadband),
-        compensate(speed * (1 - gains.half_b * curvature), gains.deadband),
+        compensate(speed * (1 + gains.half_b * curvature), gains.left_deadband),
+        compensate(speed * (1 - gains.half_b * curvature), gains.right_deadband),
         speed,
     )
 
@@ -124,9 +127,10 @@ def command_for(
         raise ValueError(f"no control law {gains.law}; 0 or 1")
     # An infinite rise times no time at all is NaN, which no wheel can be sent.
     most = gains.rise * elapsed if elapsed > 0 else 0.0
-    band = gains.deadband
-    left = _rise_limited(wanted.left, 0.0 if previous is None else previous.left, most, band)
-    right = _rise_limited(wanted.right, 0.0 if previous is None else previous.right, most, band)
+    left_previous = 0.0 if previous is None else previous.left
+    right_previous = 0.0 if previous is None else previous.right
+    left = _rise_limited(wanted.left, left_previous, most, gains.left_deadband)
+    right = _rise_limited(wanted.right, right_previous, most, gains.right_deadband)
     return Command(left, right, wanted.speed)
 
 

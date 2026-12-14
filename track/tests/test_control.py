@@ -116,3 +116,9 @@ def test_kinematic_law_limits_acceleration_but_not_braking() -> None:
 def test_unknown_law_is_refused() -> None:
     with pytest.raises(ValueError, match="law 2"):
         command_for(Gains(law=2), 0.0, None, 0.0)
+
+
+def test_each_wheel_starts_from_its_own_deadband() -> None:
+    gains = Gains(left_deadband=0.13, right_deadband=0.09)
+    straight = base_minus_law(gains, 0.0)
+    assert straight.left - straight.right == pytest.approx(0.04)

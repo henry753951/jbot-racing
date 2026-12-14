@@ -251,7 +251,10 @@ async def race(
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stopping.cancel)
     wheels = load_wheels(wheels_file)
     if wheels is not None:
-        preset = replace(preset, gains=replace(preset.gains, deadband=wheels.deadband))
+        gains = replace(
+            preset.gains, left_deadband=wheels.left_deadband, right_deadband=wheels.right_deadband
+        )
+        preset = replace(preset, gains=gains)
     course: CoursePosition = UNMAPPED
     if preset.mode == "adaptive":
         course = AdaptiveSpeed()

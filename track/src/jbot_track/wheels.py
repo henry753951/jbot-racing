@@ -38,10 +38,6 @@ class WheelModel:
     turn: float
     t: float
 
-    @property
-    def deadband(self) -> float:
-        return (self.left_deadband + self.right_deadband) / 2
-
 
 H13: Final = WheelModel(
     left_deadband=0.07, right_deadband=0.07, forward=39.95 / 1.90, turn=2 * np.pi / 0.48, t=0.0
