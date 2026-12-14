@@ -264,6 +264,45 @@ struct RacerLinkTests {
         link.disconnect()
     }
 
+    @Test func `keeps the newest pilot view of the current run`() async throws {
+        let racer = try await connectedRacer(link, transport)
+        try await racer.sendRunStatus(phase: "running")
+        try await racer.sendPilotView(curvature: 0.1)
+        try await racer.sendPilotView(curvature: -0.3)
+        await waitUntil { link.pilotView?.curvature == -0.3 }
+        #expect(link.pilotView?.cells == [.road, .road, .edge, .edge])
+
+        try await racer.sendRunStatus(phase: "stopped")
+        await waitUntil { link.run?.phase == .stopped }
+        #expect(link.pilotView?.curvature == -0.3)
+
+        try await racer.sendRunStatus(run: "r2", phase: "starting")
+        await waitUntil { link.run?.run == "r2" }
+        #expect(link.pilotView == nil)
+        link.disconnect()
+    }
+
+    @Test func `keeps the newest wheel calibration across connections`() async throws {
+        let first = try await connectedRacer(link, transport)
+        try await first.sendWheelCalibration(forward: 2.5)
+        await waitUntil { link.wheelCalibration != nil }
+        #expect(link.wheelCalibration?.leftDeadband == 0.11)
+        #expect(link.wheelCalibration?.turn == 6.25)
+
+        await first.close()
+        await waitUntil { link.state != .connected }
+        #expect(link.wheelCalibration?.forward == 2.5)
+
+        var peers = transport.peers.makeAsyncIterator()
+        let second = try #require(await peers.next())
+        await waitUntil { link.state == .connected }
+        try await second.sendHello()
+        try await second.sendWheelCalibration(run: "r2", forward: 3)
+        await waitUntil { link.wheelCalibration?.run == "r2" }
+        #expect(link.wheelCalibration?.forward == 3)
+        link.disconnect()
+    }
+
     @Test func `starts and stops a run`() async throws {
         let racer = try await connectedRacer(link, transport)
         #expect(link.send(.startRun(StartRun(preset: "follow", laps: 3, record: false))))

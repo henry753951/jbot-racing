@@ -19,15 +19,17 @@ is no hub, no discovery and no token: the address is typed once and saved.
 | `RacingMotion`        | CoreMotion device motion as `imu` samples behind `MotionSource`, with `SimulatedMotionSource`; `MotionStream` streams and shows the yaw rate. |
 | `RacingTracking`      | ARKit world tracking (gravity, horizontal planes) and DataMatrix/QR/Aztec codes placed on the floor, behind `TrackingSession`, with `SimulatedTrackingSession`; pure raycast geometry in `TrackingGeometry.swift`. |
 | `RacingDesign`        | Tokens and Liquid Glass primitives, the stick and the e-stop button. The only place glass APIs appear. |
-| `FeatureDrive`        | Main screen: robot camera, status chips, duty readout (opens drive tuning with a zoom), notices, stick, e-stop, Race button. |
-| `FeatureControlPanel` | Controls sheet: racer address and connection, recording, phone sensors. Drive tuning (`DriveTuningPanel`, also pushed from Controls): live wheel duty, stick layout, throttle curve, steering, stick scale, max duty, wheel ramp, onboard pilot presets. |
-| `FeatureRace`         | Race sheet: start autonomous laps (preset, laps, record), follow the run live on the poster map, stop it, read the result and lap times. Bundles the poster map (`Resources/poster.jpg`, `poster.json`). |
+| `RacingPilotView`     | `PilotViewPanel`: what the onboard pilot sees (`pilot_view`): the ground ahead from above, the candidate arcs by score, the chosen arc, and steering, match, dash and wheel readouts. `MatchGrade` colours and titles. |
+| `FeatureDrive`        | Main screen: robot camera, status chips, duty readout (opens drive tuning with a zoom), notices, stick, e-stop, Race button, and the pilot view over the camera (runs the racer's "watch" preset while open, if no other run is going). |
+| `FeatureControlPanel` | Controls sheet: racer address and connection, recording, phone sensors. Drive tuning (`DriveTuningPanel`, also pushed from Controls): live wheel duty, stick layout, throttle curve, steering, stick scale, max duty, wheel ramp, wheel calibration (the "calibrate" preset and its result), onboard pilot presets. |
+| `FeatureRace`         | Race sheet: start autonomous laps (presets that drive laps), follow the run live on the poster map or in the pilot view, stop it, read the result and lap times. Bundles the poster map (`Resources/poster.jpg`, `poster.json`). |
 
 Dependency rule, enforced by `Package.swift`: features depend on
-`RacingDesign`, `RacingLink`, `RacingMotion`, `RacingTracking` and
-`RacingWire`, never on each other. `RacingLink`, `RacingMotion` and
-`RacingTracking` depend only on `RacingWire`; `RacingWire` and `RacingDesign`
-depend on nothing. The app target wires features together through bindings
+`RacingDesign`, `RacingPilotView`, `RacingLink`, `RacingMotion`,
+`RacingTracking` and `RacingWire`, never on each other. `RacingLink`,
+`RacingMotion` and `RacingTracking` depend only on `RacingWire`;
+`RacingPilotView` only on `RacingDesign` and `RacingWire`; `RacingWire` and
+`RacingDesign` depend on nothing. The app target wires features together through bindings
 (see `App/JBotRacingApp.swift`).
 
 `RacingWire` is the one hand-written copy of the wire in Swift. When a message
@@ -52,7 +54,11 @@ sends them.
 | Camera frames                          | `RacerLink.frames()`, newest only; video is on while any consumer iterates |
 | Stick to wheel duty, throttle curve    | `Drive(throttle:turn:scale:turnWeight:throttleExpo:)`, `Drive.throttleCurve` in `RacingLink/DriveControl.swift` |
 | Wheel duty bars                        | `WheelDutyRows` in `RacingDesign/WheelDutyRows.swift`      |
-| Run presets, run status, lap times     | `RacerLink.presets`, `.run`, `.lapTimes`; `RunPhase.isFinal` |
+| Run presets, run status, lap times     | `RacerLink.presets`, `.run`, `.lapTimes`; `RunPhase.isFinal`; `RunPreset.Mode`, `.drivesLaps` (find presets by mode, not name) |
+| Run status message for people          | `RunStatus.displayMessage` in `RacingLink/RunMessage.swift` (the app's text for the pilot's English messages it recognises) |
+| What the pilot sees                    | `RacerLink.pilotView`; `PilotViewPanel` in `RacingPilotView` |
+| Wheel calibration result               | `RacerLink.wheelCalibration` |
+| Good / fair / poor from fit or quality | `MatchGrade(score:)` in `RacingWire`; `.color`, `.title` in `RacingPilotView` |
 | Robot on the poster map, recent trail  | `RacerLink.mapPose`, `.mapTrail`; `PosterMap.poster` and `RaceMapSection` in `FeatureRace/RaceMap.swift` |
 | Repeat a drive while held, stop once   | `DriveSender` in `RacingLink/DriveControl.swift`           |
 | Typed and saved racer address          | `RacerAddress` in `RacingLink/RacerAddress.swift`          |
@@ -61,6 +67,20 @@ sends them.
 | Phone pose and printed codes           | `TrackingSession` (`ARKitTrackingSession`, `SimulatedTrackingSession`) |
 | Pixel to floor, code corners, device orientation | `PinholeCamera`, `HorizontalPlane`, `MarkerCorners`, `DeviceFrame` in `RacingTracking/TrackingGeometry.swift` |
 | Run label rule                         | `RunLabel.isValid` in `RacingWire/Messages.swift`          |
+
+## Localization
+
+The app is in Traditional Chinese (`zh-Hant`, the development language) and
+English. Every user-facing string is a `LocalizedStringKey` literal or
+`String(localized:)` with the English text as its key; package code uses the
+main bundle, so the one catalog `App/Localizable.xcstrings` (and
+`App/InfoPlist.xcstrings` for the permission prompts) holds every translation.
+A new or changed string needs its `zh-Hant` entry there: build with
+`SWIFT_EMIT_LOC_STRINGS=YES`, then
+`xcrun xcstringstool sync App/Localizable.xcstrings --stringsdata …` with the
+`.stringsdata` files from DerivedData, and fill in the new entries. Text from
+the racer (preset names, notices, `run_status.message` it does not recognise)
+is shown as sent.
 
 ## UI rules
 

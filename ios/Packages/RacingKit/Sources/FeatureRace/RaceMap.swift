@@ -1,6 +1,7 @@
 import Foundation
 import RacingDesign
 import RacingLink
+import RacingPilotView
 import RacingWire
 import SwiftUI
 import UIKit
@@ -53,33 +54,6 @@ struct PosterMap {
     }
 }
 
-/// How well the camera matches the map, from `MapPose.fit`.
-enum MapMatch {
-    case good
-    case fair
-    case poor
-
-    init(fit: Double) {
-        self = fit > 1.6 ? .good : fit >= 1.2 ? .fair : .poor
-    }
-
-    var color: Color {
-        switch self {
-        case .good: .blue
-        case .fair: .orange
-        case .poor: .gray
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .good: String(localized: "Good")
-        case .fair: String(localized: "Fair")
-        case .poor: String(localized: "Poor")
-        }
-    }
-}
-
 /// Where the pilot of `runID` places the robot on the poster: the map with the recent trail
 /// and the robot, and, while `isLive`, how far round the lap it is and how well it matches.
 /// Reads the link's map pose itself so only this section follows every pose.
@@ -99,7 +73,7 @@ struct RaceMapSection: View {
                 if isLive, let pose {
                     LapProgressRow(fraction: PosterMap.poster.lapFraction(pose.s))
                     LabeledContent("Map Match") {
-                        MatchLabel(match: MapMatch(fit: pose.fit))
+                        MatchLabel(match: MatchGrade(score: pose.fit))
                     }
                 }
             } header: {
@@ -171,14 +145,14 @@ private struct RaceMap: View {
             var step = Path()
             step.move(to: CGPoint(x: from.x, y: from.y))
             step.addLine(to: CGPoint(x: to.x, y: to.y))
-            context.stroke(step, with: .color(MapMatch(fit: to.fit).color), style: style)
+            context.stroke(step, with: .color(MatchGrade(score: to.fit).color), style: style)
         }
     }
 
     private var accessibilityValue: Text {
         guard let pose else { return Text("No position yet") }
         let progress = map.lapFraction(pose.s).formatted(.percent.precision(.fractionLength(0)))
-        let match = MapMatch(fit: pose.fit).title.lowercased()
+        let match = MatchGrade(score: pose.fit).title.lowercased()
         return Text("Robot at \(progress) of the lap, \(match) match")
     }
 }
@@ -251,7 +225,7 @@ private struct LapProgressRow: View {
 }
 
 private struct MatchLabel: View {
-    let match: MapMatch
+    let match: MatchGrade
     @ScaledMetric(relativeTo: .body) private var dotSize: CGFloat = 8
 
     var body: some View {

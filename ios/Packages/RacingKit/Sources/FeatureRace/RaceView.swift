@@ -1,5 +1,6 @@
 import RacingDesign
 import RacingLink
+import RacingPilotView
 import RacingWire
 import SwiftUI
 
@@ -16,6 +17,7 @@ public struct RaceView: View {
     @State private var dismissedRun: String?
     /// The form's height, bars included.
     @State private var pageHeight: CGFloat = 0
+    @State private var liveView = LiveView.map
     @Environment(\.dismiss) private var dismiss
 
     public init(link: RacerLink, presetName: Binding<String>, laps: Binding<Int>, record: Binding<Bool>) {
@@ -29,9 +31,24 @@ public struct RaceView: View {
         NavigationStack {
             Form {
                 if let run = link.run, !run.phase.isFinal {
-                    RaceMapSection(link: link, runID: run.run, isLive: true, maxHeight: mapMaxHeight)
+                    Section {
+                        Picker("Show", selection: $liveView) {
+                            Text("Map").tag(LiveView.map)
+                            Text("Pilot View").tag(LiveView.pilot)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    switch liveView {
+                    case .map:
+                        RaceMapSection(link: link, runID: run.run, isLive: true, maxHeight: mapMaxHeight)
+                    case .pilot:
+                        RacePilotViewSection(link: link, runID: run.run, maxHeight: mapMaxHeight)
+                    }
                     ActiveRunSections(run: run)
-                } else if let run = link.run, run.run != dismissedRun {
+                } else if let run = link.run, run.run != dismissedRun, drivesLaps(run) {
                     RunSummarySections(
                         run: run,
                         lapTimes: link.lapTimes,
@@ -72,9 +89,36 @@ public struct RaceView: View {
         }
     }
 
+    /// Whether `run` drove laps; a finished watch or calibration has no result to show here.
+    private func drivesLaps(_ run: RunStatus) -> Bool {
+        link.presets.first { $0.name == run.preset }?.drivesLaps ?? true
+    }
+
     /// Room for the map with the run's phase still in view, in any orientation.
     private var mapMaxHeight: CGFloat? {
         pageHeight > 0 ? pageHeight * 0.45 : nil
+    }
+
+    private enum LiveView {
+        case map
+        case pilot
+    }
+}
+
+/// What the pilot of `runID` sees, reading the link's pilot view itself so only this section
+/// follows every view.
+private struct RacePilotViewSection: View {
+    let link: RacerLink
+    let runID: String
+    let maxHeight: CGFloat?
+
+    var body: some View {
+        Section {
+            PilotViewPanel(link.pilotView.flatMap { $0.run == runID ? $0 : nil }, sightMaxHeight: maxHeight)
+                .padding(.vertical, Spacing.xSmall)
+        } header: {
+            Text("Pilot View")
+        }
     }
 }
 
@@ -90,14 +134,24 @@ private struct RunSetupSections: View {
 
     var body: some View {
         Section {
-            if link.presets.isEmpty {
+            if racePresets.isEmpty {
                 Text("The racer offers no presets.")
                     .foregroundStyle(.secondary)
             } else {
                 Picker("Preset", selection: selection) {
-                    ForEach(link.presets) { preset in
+                    ForEach(racePresets) { preset in
                         VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            Text(verbatim: preset.name)
+                            HStack(spacing: Spacing.small) {
+                                Text(verbatim: preset.name)
+                                if preset.mode == RunPreset.Mode.adaptive {
+                                    Text("Auto Speed")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, Spacing.small)
+                                        .padding(.vertical, Spacing.xSmall / 2)
+                                        .background(.quaternary, in: .capsule)
+                                }
+                            }
                             if !preset.description.isEmpty {
                                 Text(verbatim: preset.description)
                                     .font(.footnote)
@@ -149,9 +203,14 @@ private struct RunSetupSections: View {
         .sensoryFeedback(.start, trigger: startTaps)
     }
 
+    /// The presets that drive laps; calibrating and watching start elsewhere.
+    private var racePresets: [RunPreset] {
+        link.presets.filter(\.drivesLaps)
+    }
+
     /// The remembered preset, or the racer's first while the remembered one is not offered.
     private var selectedPreset: RunPreset? {
-        link.presets.first { $0.name == presetName } ?? link.presets.first
+        racePresets.first { $0.name == presetName } ?? racePresets.first
     }
 
     private var selection: Binding<String> {
@@ -164,7 +223,7 @@ private struct RunSetupSections: View {
             String(localized: "Connect to the racer to start a run.")
         } else if link.isEstopped {
             String(localized: "Release the emergency stop on the drive screen to start a run.")
-        } else if link.presets.isEmpty {
+        } else if racePresets.isEmpty {
             String(localized: "The racer has no presets to run.")
         } else {
             nil
@@ -184,8 +243,8 @@ private struct ActiveRunSections: View {
                     .font(.largeTitle.bold())
                     .contentTransition(.opacity)
                     .accessibilityAddTraits(.isHeader)
-                if !run.message.isEmpty {
-                    Text(verbatim: run.message)
+                if !run.displayMessage.isEmpty {
+                    Text(verbatim: run.displayMessage)
                         .foregroundStyle(.secondary)
                 }
                 if run.phase == .placing {
@@ -244,8 +303,8 @@ private struct RunSummarySections: View {
                     }
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
-                    if !run.message.isEmpty {
-                        Text(verbatim: run.message)
+                    if !run.displayMessage.isEmpty {
+                        Text(verbatim: run.displayMessage)
                             .foregroundStyle(.secondary)
                     }
                 }

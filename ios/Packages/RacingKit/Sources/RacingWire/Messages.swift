@@ -224,14 +224,33 @@ public struct StateMessage: Equatable, Sendable {
 }
 
 /// One way the onboard pilot can drive, offered for `StartRun`. The racer sends one per
-/// preset right after `hello`. `mode` is "follow" or "course".
+/// preset right after `hello`. `mode` is one of the `Mode` constants; a mode this app does
+/// not know is kept as sent.
 public struct RunPreset: Equatable, Sendable, Identifiable {
     public var name: String
     public var mode: String
     public var description: String
 
+    public enum Mode {
+        /// Follows the road.
+        public static let follow = "follow"
+        /// Follows the road with the course map.
+        public static let course = "course"
+        /// Drives, adjusting its own speed from its losses.
+        public static let adaptive = "adaptive"
+        /// Measures the wheels with short test moves on the spot.
+        public static let calibrate = "calibrate"
+        /// Only looks and sends `PilotView`; never drives, and manual driving stays allowed.
+        public static let watch = "watch"
+    }
+
     public var id: String {
         name
+    }
+
+    /// Whether the preset drives laps, as opposed to calibrating the wheels or only watching.
+    public var drivesLaps: Bool {
+        mode != Mode.calibrate && mode != Mode.watch
     }
 
     public init(name: String, mode: String, description: String) {
@@ -337,6 +356,123 @@ public struct MapPose: Equatable, Sendable {
     }
 }
 
+/// How well the pilot's camera matches what it expects, by the wire's thresholds for
+/// `MapPose.fit`, `PilotView.quality` and `RunStatus.quality`: above 1.6 good, below 1.2 poor.
+public enum MatchGrade: Equatable, Sendable {
+    case good
+    case fair
+    case poor
+
+    public init(score: Double) {
+        self = score > 1.6 ? .good : score >= 1.2 ? .fair : .poor
+    }
+}
+
+/// What the pilot of the run that is going sees, about 5 times a second while a run of any
+/// mode is going; passed on by the racer like `MapPose`. Lengths are marker sides in the
+/// robot frame: origin at the robot, z forward, x right.
+///
+/// `curvature` is the chosen arc (1 / marker side, positive turns right), `quality` its score
+/// (above 1.6 good, below 1.2 poor), `dash` its dash support in [0, 1] (about 0 when it
+/// follows no dashes), `startLine` whether the start line's checker is just ahead, `left`
+/// and `right` the duty last sent to each wheel. `scores` holds one score per curvature of
+/// `candidateCurvatures`, each arc `look` long. `cells` is the ground ahead, `cellsWide` by
+/// `cellsDeep`, row by row from the farthest row, each left to right, spanning `xMin` to
+/// `xMax` and `zMin` to `zMax`.
+public struct PilotView: Equatable, Sendable {
+    public var run: String
+    public var curvature: Double
+    public var quality: Double
+    public var dash: Double
+    public var startLine: Bool
+    public var left: Double
+    public var right: Double
+    public var look: Double
+    public var scores: [Double]
+    public var cells: [Cell]
+    public var cellsWide: Int
+    public var cellsDeep: Int
+    public var xMin: Double
+    public var xMax: Double
+    public var zMin: Double
+    public var zMax: Double
+
+    /// What the camera saw in one cell of the ground ahead, by its wire character.
+    public enum Cell: Character, Equatable, Sendable {
+        /// The white road or poster.
+        case road = "."
+        /// The green edge.
+        case edge = "g"
+        /// Dashes, the start line, markers.
+        case dark = "d"
+        /// Out of the camera's view.
+        case unseen = " "
+    }
+
+    /// The curvature of each candidate arc, from -3.0 to 3.0 in steps of 0.1, in the order
+    /// of `scores`.
+    public static let candidateCurvatures: [Double] = (-30 ... 30).map { Double($0) / 10 }
+
+    public init(
+        run: String,
+        curvature: Double,
+        quality: Double,
+        dash: Double,
+        startLine: Bool,
+        left: Double,
+        right: Double,
+        look: Double,
+        scores: [Double],
+        cells: [Cell],
+        cellsWide: Int,
+        cellsDeep: Int,
+        xMin: Double,
+        xMax: Double,
+        zMin: Double,
+        zMax: Double,
+    ) {
+        self.run = run
+        self.curvature = curvature
+        self.quality = quality
+        self.dash = dash
+        self.startLine = startLine
+        self.left = left
+        self.right = right
+        self.look = look
+        self.scores = scores
+        self.cells = cells
+        self.cellsWide = cellsWide
+        self.cellsDeep = cellsDeep
+        self.xMin = xMin
+        self.xMax = xMax
+        self.zMin = zMin
+        self.zMax = zMax
+    }
+}
+
+/// What a calibration run measured, once when it ends; the racer repeats the latest after
+/// `hello`. The deadbands are the duty at which each wheel starts to move the robot;
+/// `forward` is marker sides per second per unit of duty above the deadband with both wheels
+/// forward; `turn` is radians per second to the right per unit of wheel difference (left minus
+/// right, each above its deadband). `t` is the robot's Unix time in seconds of the measurement.
+public struct WheelCalibration: Equatable, Sendable {
+    public var run: String
+    public var leftDeadband: Double
+    public var rightDeadband: Double
+    public var forward: Double
+    public var turn: Double
+    public var t: Double
+
+    public init(run: String, leftDeadband: Double, rightDeadband: Double, forward: Double, turn: Double, t: Double) {
+        self.run = run
+        self.leftDeadband = leftDeadband
+        self.rightDeadband = rightDeadband
+        self.forward = forward
+        self.turn = turn
+        self.t = t
+    }
+}
+
 /// A request the racer refused, and why.
 public struct ErrorMessage: Equatable, Sendable {
     public var message: String
@@ -370,6 +506,8 @@ public enum RacerMessage: Equatable, Sendable {
     case runPreset(RunPreset)
     case runStatus(RunStatus)
     case mapPose(MapPose)
+    case pilotView(PilotView)
+    case wheelCalibration(WheelCalibration)
     case error(ErrorMessage)
 }
 

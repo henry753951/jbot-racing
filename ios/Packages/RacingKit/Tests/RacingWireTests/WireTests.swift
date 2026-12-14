@@ -26,6 +26,29 @@ private var mapPoseObject: [String: Any] {
     ["type": "map_pose", "run": "r1", "x": 412.5, "y": 230.25, "heading": -1.5, "s": 12.75, "fit": 1.8]
 }
 
+private let pilotScores = (0 ..< 61).map { Double($0) / 20 }
+
+private var pilotViewObject: [String: Any] {
+    [
+        "type": "pilot_view", "run": "r1", "curvature": 0.4, "quality": 1.7, "dash": 0.8, "start_line": true,
+        "left": 0.18, "right": 0.12, "look": 1.5,
+        "scores": pilotScores.map { "\($0)" }.joined(separator: ","),
+        "cells": " g.dg.. ", "cells_wide": 4, "cells_deep": 2,
+        "x_min": -1, "x_max": 1, "z_min": 0.2, "z_max": 1.8,
+    ]
+}
+
+private var wheelCalibrationObject: [String: Any] {
+    [
+        "type": "wheel_calibration", "run": "r1", "left_deadband": 0.11, "right_deadband": 0.13, "forward": 2.5,
+        "turn": 6.25, "t": 1_765_700_000.5,
+    ]
+}
+
+private func pilotView(with changes: [String: Any]) throws -> String {
+    try text(pilotViewObject.merging(changes) { $1 })
+}
+
 private func runStatus(with changes: [String: Any]) throws -> String {
     try text(runStatusObject.merging(changes) { $1 })
 }
@@ -179,6 +202,35 @@ struct RacerDecodingTests {
         )))
     }
 
+    @Test func `reads a pilot view with its scores and cell grid`() throws {
+        #expect(try RacerMessage(decoding: text(pilotViewObject)) == .pilotView(PilotView(
+            run: "r1", curvature: 0.4, quality: 1.7, dash: 0.8, startLine: true, left: 0.18, right: 0.12, look: 1.5,
+            scores: pilotScores,
+            cells: [.unseen, .edge, .road, .dark, .edge, .road, .road, .unseen],
+            cellsWide: 4, cellsDeep: 2, xMin: -1, xMax: 1, zMin: 0.2, zMax: 1.8,
+        )))
+        #expect(PilotView.candidateCurvatures.count == 61)
+        #expect(PilotView.candidateCurvatures.first == -3)
+        #expect(PilotView.candidateCurvatures[30] == 0)
+        #expect(PilotView.candidateCurvatures.last == 3)
+    }
+
+    @Test func `reads a wheel calibration`() throws {
+        #expect(try RacerMessage(decoding: text(wheelCalibrationObject)) == .wheelCalibration(WheelCalibration(
+            run: "r1", leftDeadband: 0.11, rightDeadband: 0.13, forward: 2.5, turn: 6.25, t: 1_765_700_000.5,
+        )))
+    }
+
+    @Test func `grades a match by the wire's thresholds`() {
+        #expect([1.61, 1.6, 1.2, 1.19, 0].map(MatchGrade.init(score:)) == [.good, .fair, .fair, .poor, .poor])
+    }
+
+    @Test func `tells presets that drive laps from calibration and watching`() {
+        let modes = ["follow", "course", "adaptive", "calibrate", "watch"]
+        let drives = modes.map { RunPreset(name: $0, mode: $0, description: "").drivesLaps }
+        #expect(drives == [true, true, true, false, false])
+    }
+
     @Test func `accepts an integer where a float is expected`() throws {
         let decoded = try RacerMessage(decoding: state(with: ["left": 0, "camera_fps": 30]))
         guard case let .state(state) = decoded else {
@@ -217,6 +269,33 @@ struct RacerDecodingTests {
         ("a map pose missing its fit", try! text(mapPoseObject.filter { $0.key != "fit" })),
         ("a map pose with an extra field", try! text(mapPoseObject.merging(["z": 0]) { $1 })),
         ("a string for a map coordinate", try! text(mapPoseObject.merging(["x": "412"]) { $1 })),
+        ("a pilot view missing its cells", try! text(pilotViewObject.filter { $0.key != "cells" })),
+        ("a pilot view with an extra field", try! pilotView(with: ["speed": 1])),
+        ("a pilot view with 60 scores", try! pilotView(with: [
+            "scores": pilotScores.dropLast().map { "\($0)" }.joined(separator: ","),
+        ])),
+        ("a pilot view with 62 scores", try! pilotView(with: [
+            "scores": (pilotScores + [0]).map { "\($0)" }.joined(separator: ","),
+        ])),
+        ("a pilot view with a word for a score", try! pilotView(with: [
+            "scores": (["x"] + pilotScores.dropFirst().map { "\($0)" }).joined(separator: ","),
+        ])),
+        ("a pilot view with a score that is not finite", try! pilotView(with: [
+            "scores": (["nan"] + pilotScores.dropFirst().map { "\($0)" }).joined(separator: ","),
+        ])),
+        ("a pilot view with an empty score", try! pilotView(with: [
+            "scores": ([""] + pilotScores.dropFirst().map { "\($0)" }).joined(separator: ","),
+        ])),
+        ("a pilot view with too few cells", try! pilotView(with: ["cells": " g.dg.."])),
+        ("a pilot view with too many cells", try! pilotView(with: ["cells": " g.dg..  "])),
+        ("a pilot view with an unknown cell", try! pilotView(with: ["cells": " g.dg.x "])),
+        ("a pilot view with an empty grid", try! pilotView(with: ["cells": "", "cells_wide": 0, "cells_deep": 0])),
+        ("a pilot view with a fraction for its width", try! pilotView(with: ["cells_wide": 4.5])),
+        ("a wheel calibration missing its turn", try! text(wheelCalibrationObject.filter { $0.key != "turn" })),
+        (
+            "a wheel calibration with a string for a deadband",
+            try! text(wheelCalibrationObject.merging(["left_deadband": "0.1"]) { $1 }),
+        ),
         ("a number for a bool", try! state(with: ["estopped": 0])),
         ("a number for an optional string", try! state(with: ["recording": 5])),
         (

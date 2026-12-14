@@ -22,8 +22,8 @@ public struct Notice: Equatable, Sendable, Identifiable {
 }
 
 /// The phone's connection to the racer. Keeps the racer's hello, newest state, run presets,
-/// newest run status and where the run's pilot places the robot on the map, hands camera frames to consumers (asking
-/// for video only while
+/// newest run status, where the run's pilot places the robot on the map and what it sees, and
+/// the newest wheel calibration; hands camera frames to consumers (asking for video only while
 /// there are any), surfaces the racer's refusals as `notice`, and reconnects with backoff
 /// until `disconnect()`.
 ///
@@ -60,6 +60,13 @@ public final class RacerLink {
     /// about the last 15 s at the pilot's rate. Changes with every pose, so read it only in
     /// the view that draws it.
     public private(set) var mapTrail: [MapPose] = []
+    /// What the pilot of the current run sees, kept like `mapPose`: nil until one arrives and
+    /// once a run status names another run. Changes about 5 times a second, so read it only
+    /// in the view that draws it.
+    public private(set) var pilotView: PilotView?
+    /// The newest wheel calibration the racer reported, on any connection; nil until one
+    /// arrives.
+    public private(set) var wheelCalibration: WheelCalibration?
     public private(set) var notice: Notice?
 
     @ObservationIgnored private let transport: any RacerTransport
@@ -299,6 +306,9 @@ public final class RacerLink {
                         self.mapPose = nil
                         mapTrail = []
                     }
+                    if let pilotView, pilotView.run != status.run {
+                        self.pilotView = nil
+                    }
                 case let .mapPose(pose):
                     if pose.run != mapPose?.run {
                         mapTrail = []
@@ -308,6 +318,10 @@ public final class RacerLink {
                         mapTrail.removeFirst(mapTrail.count - Self.mapTrailLength)
                     }
                     mapPose = pose
+                case let .pilotView(view):
+                    pilotView = view
+                case let .wheelCalibration(calibration):
+                    wheelCalibration = calibration
                 case let .error(error):
                     raise(error.message)
                 }

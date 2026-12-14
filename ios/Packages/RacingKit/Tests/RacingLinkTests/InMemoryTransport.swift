@@ -121,6 +121,22 @@ actor RacerPeer {
         try send(json: ["type": "map_pose", "run": run, "x": 400, "y": 250, "heading": 0.5, "s": s, "fit": fit])
     }
 
+    func sendPilotView(run: String = "r1", curvature: Double = 0.4) throws {
+        try send(json: [
+            "type": "pilot_view", "run": run, "curvature": curvature, "quality": 1.7, "dash": 0.8,
+            "start_line": false, "left": 0.18, "right": 0.12, "look": 1.5,
+            "scores": Array(repeating: "0.5", count: 61).joined(separator: ","), "cells": "..gg", "cells_wide": 2,
+            "cells_deep": 2, "x_min": -1, "x_max": 1, "z_min": 0.2, "z_max": 1.8,
+        ])
+    }
+
+    func sendWheelCalibration(run: String = "r1", forward: Double = 2.5) throws {
+        try send(json: [
+            "type": "wheel_calibration", "run": run, "left_deadband": 0.11, "right_deadband": 0.13,
+            "forward": forward, "turn": 6.25, "t": 1_765_700_000.5,
+        ])
+    }
+
     func sendError(_ message: String) throws {
         try send(json: ["type": "error", "message": message])
     }

@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Main screen: the robot's camera full-bleed under the status bar, with a minimal HUD
 /// over it: connection, recording and sensor chips, the racer's notices, the drive stick,
-/// the applied wheel duty and the emergency stop.
+/// the applied wheel duty and the emergency stop. The pilot view opens over it; while it is
+/// open the racer's watch pilot runs if no other run is going, and the stick keeps driving.
 ///
 /// Drives repeat while the stick is held and end with one stop when it is let go, the
 /// app leaves the foreground, the connection drops, the e-stop latches or the screen goes.
@@ -32,7 +33,9 @@ public struct DriveView: View {
     /// The split layout's two controls, each nil while its thumb is off it.
     @State private var throttle: Double?
     @State private var turn: Double?
+    @State private var isPilotViewOpen = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
@@ -66,6 +69,7 @@ public struct DriveView: View {
         RacerCameraView(link: link)
             .ignoresSafeArea()
             .overlay { hud }
+            .background { WatchRunKeeper(link: link, isActive: isPilotViewOpen) }
             .persistentSystemOverlays(.hidden)
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { sender.release() }
@@ -90,6 +94,10 @@ public struct DriveView: View {
             HStack(alignment: .top, spacing: Spacing.small) {
                 GlassIconButton("Controls", systemImage: "slider.horizontal.3", action: onOpenControls)
                 GlassIconButton("Race", systemImage: "flag.checkered", action: onOpenRace)
+                GlassIconButton("Pilot View", systemImage: isPilotViewOpen ? "eye.fill" : "eye") {
+                    isPilotViewOpen.toggle()
+                }
+                .accessibilityAddTraits(isPilotViewOpen ? .isSelected : [])
                 Spacer(minLength: Spacing.small)
                 VStack(alignment: .trailing, spacing: Spacing.small) {
                     ConnectionChip(link: link)
@@ -99,6 +107,9 @@ public struct DriveView: View {
                 .animation(Motion.selection(reduceMotion: reduceMotion), value: link.state)
             }
             NoticeBanner(link: link)
+            if isPilotViewOpen, verticalSizeClass != .compact {
+                pilotView(sightMaxHeight: 220)
+            }
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: Spacing.medium) {
                 switch layout {
@@ -121,6 +132,10 @@ public struct DriveView: View {
                     .padding(.leading, Spacing.small)
                 }
                 Spacer(minLength: 0)
+                if isPilotViewOpen, verticalSizeClass == .compact {
+                    pilotView(sightMaxHeight: 150)
+                    Spacer(minLength: 0)
+                }
                 VStack(alignment: .trailing, spacing: Spacing.medium) {
                     Button(action: onOpenTuning) {
                         DutyReadout(link: link)
@@ -148,8 +163,15 @@ public struct DriveView: View {
         }
         .padding(.horizontal, Spacing.large)
         .padding(.vertical, Spacing.small)
+        .animation(Motion.panel(reduceMotion: reduceMotion), value: isPilotViewOpen)
         // Every row must fit the narrowest phone; past this the HUD would outgrow the screen.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func pilotView(sightMaxHeight: CGFloat) -> some View {
+        PilotViewOverlay(link: link, sightMaxHeight: sightMaxHeight) { isPilotViewOpen = false }
+            .frame(maxWidth: 420)
+            .transition(.opacity)
     }
 
     private func drive(throttle: Double, turn: Double) {

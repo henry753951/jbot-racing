@@ -45,7 +45,7 @@ public struct ControlPanel: View {
                         Label("Drive Tuning", systemImage: "dial.medium")
                     }
                 } footer: {
-                    Text("Stick feel, max duty, the wheel ramp and the onboard pilot’s presets.")
+                    Text("Stick feel, max duty, the wheel ramp, wheel calibration and the onboard pilot’s presets.")
                 }
                 RecordSection(link: link)
                 SensorsSection(

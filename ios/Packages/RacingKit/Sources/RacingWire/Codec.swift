@@ -186,6 +186,49 @@ public extension RacerMessage {
                 s: fields.float("s"),
                 fit: fields.float("fit"),
             ))
+        case "pilot_view":
+            let fields = try Fields(
+                "pilot_view",
+                body,
+                [
+                    "run", "curvature", "quality", "dash", "start_line", "left", "right", "look", "scores", "cells",
+                    "cells_wide", "cells_deep", "x_min", "x_max", "z_min", "z_max",
+                ],
+            )
+            let cellsWide = try fields.int("cells_wide")
+            let cellsDeep = try fields.int("cells_deep")
+            self = try .pilotView(PilotView(
+                run: fields.string("run"),
+                curvature: fields.float("curvature"),
+                quality: fields.float("quality"),
+                dash: fields.float("dash"),
+                startLine: fields.bool("start_line"),
+                left: fields.float("left"),
+                right: fields.float("right"),
+                look: fields.float("look"),
+                scores: fields.scores("scores", count: PilotView.candidateCurvatures.count),
+                cells: fields.cells("cells", wide: cellsWide, deep: cellsDeep),
+                cellsWide: cellsWide,
+                cellsDeep: cellsDeep,
+                xMin: fields.float("x_min"),
+                xMax: fields.float("x_max"),
+                zMin: fields.float("z_min"),
+                zMax: fields.float("z_max"),
+            ))
+        case "wheel_calibration":
+            let fields = try Fields(
+                "wheel_calibration",
+                body,
+                ["run", "left_deadband", "right_deadband", "forward", "turn", "t"],
+            )
+            self = try .wheelCalibration(WheelCalibration(
+                run: fields.string("run"),
+                leftDeadband: fields.float("left_deadband"),
+                rightDeadband: fields.float("right_deadband"),
+                forward: fields.float("forward"),
+                turn: fields.float("turn"),
+                t: fields.float("t"),
+            ))
         case "error":
             let fields = try Fields("error", body, ["message"])
             self = try .error(ErrorMessage(message: fields.string("message")))
@@ -240,6 +283,34 @@ private struct Fields {
             throw invalid(key, "float")
         }
         return number.doubleValue
+    }
+
+    /// Exactly `count` finite numbers, comma-separated.
+    func scores(_ key: String, count: Int) throws(WireError) -> [Double] {
+        let parts = try string(key).split(separator: ",", omittingEmptySubsequences: false)
+        guard parts.count == count else { throw invalid(key, "list of \(count) scores") }
+        var scores: [Double] = []
+        scores.reserveCapacity(count)
+        for part in parts {
+            guard let score = Double(part), score.isFinite else { throw invalid(key, "list of \(count) scores") }
+            scores.append(score)
+        }
+        return scores
+    }
+
+    /// A grid of `wide` × `deep` cell characters, at least one of each.
+    func cells(_ key: String, wide: Int, deep: Int) throws(WireError) -> [PilotView.Cell] {
+        let text = try string(key)
+        guard wide > 0, deep > 0, text.count == wide * deep else {
+            throw invalid(key, "grid of \(wide) × \(deep) cells")
+        }
+        var cells: [PilotView.Cell] = []
+        cells.reserveCapacity(text.count)
+        for character in text {
+            guard let cell = PilotView.Cell(rawValue: character) else { throw invalid(key, "grid of cells") }
+            cells.append(cell)
+        }
+        return cells
     }
 
     private static func isBool(_ number: NSNumber) -> Bool {

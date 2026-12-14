@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "RacingMotion", targets: ["RacingMotion"]),
         .library(name: "RacingTracking", targets: ["RacingTracking"]),
         .library(name: "RacingDesign", targets: ["RacingDesign"]),
+        .library(name: "RacingPilotView", targets: ["RacingPilotView"]),
         .library(name: "FeatureDrive", targets: ["FeatureDrive"]),
         .library(name: "FeatureControlPanel", targets: ["FeatureControlPanel"]),
         .library(name: "FeatureRace", targets: ["FeatureRace"]),
@@ -21,10 +22,13 @@ let package = Package(
         .target(name: "RacingMotion", dependencies: ["RacingWire"]),
         .target(name: "RacingTracking", dependencies: ["RacingWire"]),
         .target(name: "RacingDesign"),
+        .target(name: "RacingPilotView", dependencies: ["RacingDesign", "RacingWire"]),
 
         .target(
             name: "FeatureDrive",
-            dependencies: ["RacingDesign", "RacingLink", "RacingWire", "RacingMotion", "RacingTracking"],
+            dependencies: [
+                "RacingDesign", "RacingLink", "RacingWire", "RacingMotion", "RacingTracking", "RacingPilotView",
+            ],
         ),
         .target(
             name: "FeatureControlPanel",
@@ -32,7 +36,7 @@ let package = Package(
         ),
         .target(
             name: "FeatureRace",
-            dependencies: ["RacingDesign", "RacingLink", "RacingWire"],
+            dependencies: ["RacingDesign", "RacingLink", "RacingWire", "RacingPilotView"],
             resources: [.copy("Resources/poster.jpg"), .copy("Resources/poster.json")],
         ),
 
