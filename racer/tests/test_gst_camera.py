@@ -1,3 +1,4 @@
+import asyncio
 import os
 import stat
 import sys
@@ -62,7 +63,7 @@ def fake_gst_launch(directory: Path, script: str) -> None:
     executable = directory / "gst-launch-1.0"
     executable.write_text(
         f"#!{sys.executable}\n"
-        "import os, sys\n"
+        "import os, sys, time\n"
         "frames = os.fdopen(int(sys.argv[-1].removeprefix('fd=')), 'wb', buffering=0)\n"
         f"{script}\n"
     )
@@ -79,6 +80,7 @@ async def test_frames_come_whole_despite_log_output_and_a_dead_pipeline_reports_
         "    frames.write(part[: len(part) // 2])\n"
         "    print('GST_ARGUS: Running with following settings', flush=True)\n"
         "    frames.write(part[len(part) // 2 :])\n"
+        "    time.sleep(0.1)\n"
         "sys.stderr.write('Error generated. No cameras available\\n')\n"
         "sys.exit(255)",
     )
@@ -99,6 +101,24 @@ async def test_frames_come_whole_despite_log_output_and_a_dead_pipeline_reports_
         *["GST_ARGUS: Running with following settings"] * 3,
         "Error generated. No cameras available",
     ]
+
+
+async def test_a_reader_that_fell_behind_gets_the_newest_frame(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_gst_launch(
+        tmp_path,
+        f"frames.write({b''.join(part(jpeg) for jpeg in JPEGS)!r})\ntime.sleep(60)",
+    )
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    camera = await open_gst_camera(SETTINGS)
+    try:
+        await asyncio.sleep(0.3)
+        frame = await camera.read()
+    finally:
+        await camera.close()
+
+    assert (frame.seq, frame.jpeg) == (len(JPEGS), JPEGS[-1])
 
 
 async def test_close_stops_a_running_pipeline(

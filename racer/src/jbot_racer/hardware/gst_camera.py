@@ -146,6 +146,11 @@ class GstCamera:
                 raise CameraError(await self._exit_reason())
             received = time.time()
             self._ready.extend((received, jpeg) for jpeg in self._parser.feed(chunk))
+        # A caller slower than the camera would otherwise work through a backlog as deep as
+        # the pipe, every frame about 0.1 s old: the pilot steers on the newest.
+        while len(self._ready) > 1:
+            self._ready.popleft()
+            self._seq += 1
         received, jpeg = self._ready.popleft()
         self._seq += 1
         return Frame(self._seq, received, jpeg)
