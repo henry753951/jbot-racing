@@ -41,6 +41,15 @@ class SetMaxDuty:
 
 
 @dataclass(frozen=True, slots=True)
+class SetManualRise:
+    """How fast either wheel may speed up under `ManualDrive`, duty per second, in
+    [0.2, 20]; lower keeps a wheel from spinning on the poster. The racer starts at 1.5 and
+    does not report it: a client that changes it keeps and resends its own value."""
+
+    per_s: float
+
+
+@dataclass(frozen=True, slots=True)
 class Record:
     """Start (`on`) or stop a run. `label` becomes part of the run's name."""
 
@@ -53,6 +62,21 @@ class Video:
     """Start or stop camera frames on this connection. Off until asked for."""
 
     on: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StartRun:
+    """Start the onboard pilot with one of the racer's `RunPreset`s for `laps` laps, from just
+    behind the start line; `record` records the run. Refused while a run is going."""
+
+    preset: str
+    laps: int
+    record: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StopRun:
+    """Stop the run that is going, if any; the motors stop with it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +165,45 @@ class State:
 
 
 @dataclass(frozen=True, slots=True)
+class RunPreset:
+    """One way the onboard pilot can drive, offered for `StartRun`. Sent after Hello, one
+    message per preset. `mode` is "follow" or "course"."""
+
+    name: str
+    mode: str
+    description: str
+
+
+RUN_PHASES: Final = ("starting", "placing", "countdown", "running", "finished", "failed", "stopped")
+"""A run's phases in order; the last three are final. "placing" waits for the robot to be put
+just behind the start line, facing along the track."""
+
+
+@dataclass(frozen=True, slots=True)
+class RunStatus:
+    """How the run started by `StartRun` is going, a few times a second and on every change
+    of phase. The pilot sends it to the racer, which passes it on to every client and sends
+    the latest to a client that connects. Times are seconds since the robot started driving;
+    `last_lap_s` and `best_lap_s` are 0 before the first lap. `curvature` (1 / marker side,
+    positive right) and `quality` are the pilot's latest vote; `start_line` whether the start
+    line is in view just ahead."""
+
+    run: str
+    preset: str
+    phase: str
+    message: str
+    laps: int
+    lap: int
+    losses: int
+    elapsed_s: float
+    last_lap_s: float
+    best_lap_s: float
+    start_line: bool
+    curvature: float
+    quality: float
+
+
+@dataclass(frozen=True, slots=True)
 class Error:
     """A request the racer refused."""
 
@@ -148,21 +211,43 @@ class Error:
 
 
 type PhoneSample = Imu | Pose | Marker
-type ClientMessage = Drive | ManualDrive | Estop | SetMaxDuty | Record | Video | PhoneSample
-type RacerMessage = Hello | State | Error
+type ClientMessage = (
+    Drive
+    | ManualDrive
+    | Estop
+    | SetMaxDuty
+    | SetManualRise
+    | Record
+    | Video
+    | StartRun
+    | StopRun
+    | RunStatus
+    | PhoneSample
+)
+type RacerMessage = Hello | State | RunPreset | RunStatus | Error
 
 _CLIENT: Final[dict[str, type]] = {
     "drive": Drive,
     "manual_drive": ManualDrive,
     "estop": Estop,
     "set_max_duty": SetMaxDuty,
+    "set_manual_rise": SetManualRise,
     "record": Record,
     "video": Video,
+    "start_run": StartRun,
+    "stop_run": StopRun,
+    "run_status": RunStatus,
     "imu": Imu,
     "pose": Pose,
     "marker": Marker,
 }
-_RACER: Final[dict[str, type]] = {"hello": Hello, "state": State, "error": Error}
+_RACER: Final[dict[str, type]] = {
+    "hello": Hello,
+    "state": State,
+    "run_preset": RunPreset,
+    "run_status": RunStatus,
+    "error": Error,
+}
 
 
 def encode_client(message: ClientMessage) -> str:

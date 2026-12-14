@@ -14,7 +14,12 @@ from jbot_racing_wire import (
     Marker,
     Pose,
     RunMeta,
+    RunPreset,
+    RunStatus,
+    SetManualRise,
+    StartRun,
     State,
+    StopRun,
     WireError,
     decode_client,
     decode_frame,
@@ -129,3 +134,43 @@ def test_phone_record_keeps_both_clocks(tmp_path: Path) -> None:
     assert record == ImuRecord(100.5, 5.0, 0.1, 0.2, 0.3, 1.0, 2.0, 3.0, 0.0, -9.8, 0.0)
     _write_log(tmp_path, encode_record(record) + "\n")
     assert list(read_run(tmp_path)) == [record]
+
+
+def test_run_control_round_trips() -> None:
+    start = StartRun(preset="follow-h15", laps=2, record=True)
+    assert encode_client(start) == (
+        '{"type":"start_run","preset":"follow-h15","laps":2,"record":true}'
+    )
+    assert decode_client(encode_client(start)) == start
+    assert encode_client(StopRun()) == '{"type":"stop_run"}'
+    assert decode_client('{"type":"stop_run"}') == StopRun()
+
+
+def test_run_status_goes_both_ways() -> None:
+    status = RunStatus(
+        run="r1",
+        preset="follow-h15",
+        phase="running",
+        message="",
+        laps=2,
+        lap=1,
+        losses=0,
+        elapsed_s=21.5,
+        last_lap_s=19.2,
+        best_lap_s=19.2,
+        start_line=False,
+        curvature=-0.8,
+        quality=0.9,
+    )
+    assert decode_client(encode_client(status)) == status
+    assert decode_racer(encode_racer(status)) == status
+
+
+def test_run_preset_round_trips() -> None:
+    preset = RunPreset(name="follow-h15", mode="follow", description="zero losses")
+    assert decode_racer(encode_racer(preset)) == preset
+
+
+def test_manual_rise_has_one_field() -> None:
+    assert encode_client(SetManualRise(1.5)) == '{"type":"set_manual_rise","per_s":1.5}'
+    assert decode_client(encode_client(SetManualRise(3.0))) == SetManualRise(3.0)
