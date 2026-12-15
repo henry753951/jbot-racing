@@ -25,6 +25,11 @@
     "description": "measures the wheels, then finishes"
   },
   {
+    "name": "placing",
+    "mode": "follow",
+    "description": "waits behind the start line, then counts down"
+  },
+  {
     "name": "broken"
   }
 ]

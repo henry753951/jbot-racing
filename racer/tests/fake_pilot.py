@@ -72,6 +72,10 @@ async def main() -> None:
             await racer.send(status("finished", 0))
             return
         await racer.send(status("placing", 0))
+        if args.preset == "placing":
+            await asyncio.sleep(0.4)
+            await racer.send(status("countdown", 0))
+            await asyncio.sleep(3600)
         await racer.send(encode_client(Drive(0.2, 0.2)))
         if args.preset == "forever":
             while True:

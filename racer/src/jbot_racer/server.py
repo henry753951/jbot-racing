@@ -237,8 +237,9 @@ class RacerServer:
                     self._driver = client
                     self._drive.drive(left, right)
                 case ManualDrive(left, right):
-                    # A run that only watches leaves the stick to the person.
-                    if self._pilot.running and self._run_mode != "watch":
+                    # A run that only watches leaves the stick to the person, and so does one
+                    # still waiting for the robot to be put behind the start line.
+                    if self._pilot.running and self._run_mode != "watch" and not self._placing:
                         return "a run is driving; stop it first"
                     self._driver = client
                     self._drive.drive_manual(left, right)
@@ -354,7 +355,15 @@ class RacerServer:
             reason = last_error or f"the pilot exited with code {code}"
             self._publish(replace(run, phase="failed", message=reason))
 
+    @property
+    def _placing(self) -> bool:
+        return self._run is not None and self._run.phase == "placing"
+
     def _publish(self, status: RunStatus) -> None:
+        if self._placing and status.phase != "placing":
+            # The stick placed the robot; from here the run drives.
+            self._driver = None
+            self._drive.stop()
         self._run = status
         broadcast([client.connection for client in self._clients], encode_racer(status))
 

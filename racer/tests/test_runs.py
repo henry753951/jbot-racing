@@ -40,7 +40,7 @@ async def presets_after_hello(connection: ClientConnection) -> list[RunPreset]:
 async def test_a_client_gets_the_well_formed_presets_after_hello(tmp_path) -> None:
     async with racer(tmp_path) as r, connect(r.url) as phone:
         presets = await presets_after_hello(phone)
-    assert [p.name for p in presets] == ["laps", "forever", "crash", "look", "wheels"]
+    assert [p.name for p in presets] == ["laps", "forever", "crash", "look", "wheels", "placing"]
     assert presets[2].mode == "course"
 
 
@@ -106,6 +106,21 @@ async def test_one_run_at_a_time_and_no_stick_meanwhile(tmp_path) -> None:
         await eventually(lambda: r.motors.left != 0)
         await send(phone, StartRun(preset="laps", laps=1, record=False))
         assert "already going" in (await receive(phone, Error)).message
+        await send(phone, ManualDrive(0.5, 0.5))
+        assert "stop it first" in (await receive(phone, Error)).message
+        await send(phone, StopRun())
+
+
+async def test_the_stick_places_the_robot_until_the_countdown(tmp_path) -> None:
+    async with racer(tmp_path, command_timeout_s=5) as r, connect(r.url) as phone:
+        await send(phone, StartRun(preset="placing", laps=1, record=False))
+        while (await receive(phone, RunStatus)).phase != "placing":
+            pass
+        await send(phone, ManualDrive(0.5, 0.5))
+        await eventually(lambda: r.motors.left != 0)
+        while (await receive(phone, RunStatus)).phase != "countdown":
+            pass
+        await eventually(lambda: (r.motors.left, r.motors.right) == (0.0, 0.0))
         await send(phone, ManualDrive(0.5, 0.5))
         assert "stop it first" in (await receive(phone, Error)).message
         await send(phone, StopRun())
