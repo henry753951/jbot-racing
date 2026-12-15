@@ -367,7 +367,7 @@ async def _race(
     if record:
         await racer.send(Record(on=True, label=run))
     try:
-        return await _drive(pilot, preset, laps, course, report, onlooker)
+        return await _drive(pilot, preset, laps, course, report)
     finally:
         if record:
             await racer.send(Record(on=False, label=run))
@@ -411,12 +411,13 @@ async def _drive(
     laps: int,
     course: CoursePosition,
     report: _Reporter,
-    onlooker: _Onlooker,
 ) -> RunStatus:
+    """Drives the laps. Nobody looks on meanwhile: on the Nano the onlooker's localizer took
+    the pilot from 27.6 to 24 pictures a second, and the later steering that follows cost
+    about 5 s over 3 laps and made the robot weave and spin in the bends."""
     await report.update(phase="running", message=f"{preset.name}: lap 1 of {laps}")
 
     async def heard(progress: Progress) -> None:
-        onlooker.offer(progress.picture, progress.vote, progress.start_line)
         times = _lap_times(progress.crossings)
         lap = len(progress.crossings)
         await report.update(
